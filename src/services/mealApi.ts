@@ -6,15 +6,24 @@ import { getMealDescription } from '../utils/mealAnalysis';
 import { UserFacingError } from '../utils/userFacingError';
 import { getLanguage } from '../i18n';
 import { loadUserProfile } from './storage';
+import { analyzeSharedMeal, hasSharedMealConsent } from './sharedMealApi';
 
 const storageKey = 'kalo-gemini-api-key';
 export const scanTimeoutMs = 36000;
+export class MealAgeError extends UserFacingError {
+  constructor(public readonly savedAge: number) {
+    super('Your saved profile age does not meet the 18+ requirement. Check your age to continue.');
+  }
+}
+
 let connection: { key: string; analyze: ReturnType<typeof createMealAnalyzer> } | undefined;
 
 export function getGeminiKey() {
   try { return localStorage.getItem(storageKey)?.trim() || ''; }
   catch { return ''; }
 }
+
+export function hasMealAccess() { return !!getGeminiKey() || hasSharedMealConsent(); }
 
 export function saveGeminiKey(value: string) {
   const key = value.trim();
@@ -84,17 +93,19 @@ export async function checkGeminiKey(value: string, signal?: AbortSignal) {
 
 async function analyzeMealInput(input: { imageUrl: string; portionDetails?: string } | { description: string }, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  if (loadUserProfile().age < 18) throw new UserFacingError('Gemini estimates are available to adults aged 18 and over. You can still log meals manually.');
+  const savedAge = Number(loadUserProfile().age);
+  if (!Number.isInteger(savedAge) || savedAge < 18) throw new MealAgeError(savedAge);
   const key = getGeminiKey();
-  if (!key) throw new UserFacingError('Add your Gemini API key in Settings > Gemini API key before estimating a meal.');
-  if (connection?.key !== key) connection = { key, analyze: createMealAnalyzer(createClient(key)) };
+  if (!key && !hasSharedMealConsent()) throw new UserFacingError('Allow meal processing before requesting an estimate.');
+  if (key && connection?.key !== key) connection = { key, analyze: createMealAnalyzer(createClient(key)) };
   const activeConnection = connection;
   const language = getLanguage();
   try {
     return await withRequestDeadline(async requestSignal => {
       const image = 'imageUrl' in input ? await prepareMealImage(input.imageUrl, requestSignal) : undefined;
       requestSignal.throwIfAborted();
-      return activeConnection.analyze(image, 'description' in input ? input.description : input.portionDetails, requestSignal, language);
+      if (!key) return analyzeSharedMeal(image ? { image, portionDetails: 'portionDetails' in input ? input.portionDetails : undefined } : { description: 'description' in input ? input.description : '' }, language, requestSignal);
+      return activeConnection!.analyze(image, 'description' in input ? input.description : input.portionDetails, requestSignal, language);
     }, scanTimeoutMs, signal);
   }
   catch (error) {

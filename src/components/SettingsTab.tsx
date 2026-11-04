@@ -4,7 +4,7 @@ import { Bell, ChevronLeft, ChevronRight, Crown, Download, Globe, KeyRound, Moon
 import type { LoggedItem, UserProfile } from '../types';
 import { calculateEnergyNeeds } from '../utils/calculator';
 import { PlanSettings } from './PlanSettings';
-import { GeminiKeySettings } from './GeminiKeySettings';
+import { MealEstimateSettings } from './MealEstimateSettings';
 import { LanguageSelector } from './LanguageSelector';
 import { ContactSheet } from './ContactSheet';
 import { BackupSettings } from './BackupSettings';
@@ -45,7 +45,7 @@ export function SettingsTab(props: SettingsTabProps) {
     else setPermissionError('Notifications are blocked. Allow them in your browser settings to turn reminders on.');
   };
   if (view === 'plan') return <div className="settings-plan"><button type="button" className="text-back" onClick={() => setView('main')}><ChevronLeft size={18} />{t("Settings")}</button><PlanSettings profile={props.profile} onSaveProfile={props.onSaveProfile} onOpenOnboarding={props.onOpenOnboarding} onClearAllData={props.onClearAllData} /></div>;
-  if (view === 'gemini') return <GeminiKeySettings onBack={() => setView('main')} />;
+  if (view === 'gemini') return <MealEstimateSettings onBack={() => setView('main')} />;
   if (view === 'recovery') return <div className="app-scroll settings-page"><button type="button" className="text-back" onClick={() => setView('main')}><ChevronLeft size={18} />{t("Settings")}</button><h1>{t("Recover meals")}</h1>{!props.recoverableMeals.length && <p className="settings-note">{t("No recoverable meals found on this device.")}</p>}<div className="meal-recovery-list">{props.recoverableMeals.map(item => <div className="meal-recovery-row" key={item.id}><div><strong>{item.name}</strong><small>{item.date} · {Math.round(item.calories)} {t("kcal")}</small></div><button type="button" className="icon-command" aria-label={t('Restore {name} from {date}', { name: item.name, date: item.date })} title={t("Restore meal")} onClick={() => props.onRecoverMeal(item)}><RotateCcw size={21} /></button></div>)}</div></div>;
   if (view === 'notifications') return <div className="app-scroll settings-page"><button type="button" className="text-back" onClick={() => setView('main')}><ChevronLeft size={18} />{t("Settings")}</button><h1>{t("Notifications")}</h1><div className="settings-group"><div className="settings-row"><span className="settings-symbol"><Bell size={21} /></span><span className="settings-row__label">{t("Water reminders")}<small>{t("Hourly, while Kalo is open")}</small></span><button type="button" role="switch" aria-label={t("Water reminders")} aria-checked={props.reminders} onClick={enableReminders} className={`app-switch ${props.reminders ? 'is-on' : ''}`}><span /></button></div></div>{permissionError && <p role="alert" className="settings-note">{t(String(permissionError))}</p>}</div>;
   return (
@@ -58,7 +58,7 @@ export function SettingsTab(props: SettingsTabProps) {
         <div className="settings-row"><span className="settings-symbol"><Volume2 size={21} /></span><span className="settings-row__label">{t("Sound effects")}</span><button type="button" role="switch" aria-label={t("Sound effects")} aria-checked={props.sounds} onClick={() => props.onSoundsChange(!props.sounds)} className={`app-switch ${props.sounds ? 'is-on' : ''}`}><span /></button></div>
         <div className="settings-row"><span className="settings-symbol"><Globe size={21} /></span><span className="settings-row__label">{t("Language")}</span><LanguageSelector /></div>
         <button type="button" className="settings-row" onClick={() => setView('notifications')}><span className="settings-symbol"><Bell size={21} /></span><span className="settings-row__label">{t("Notifications")}</span><ChevronRight size={17} /></button>
-        <button type="button" className="settings-row" onClick={() => setView('gemini')}><span className="settings-symbol"><KeyRound size={21} /></span><span className="settings-row__label">{t('Gemini API key')}</span><ChevronRight size={17} /></button>
+        <button type="button" className="settings-row" onClick={() => setView('gemini')}><span className="settings-symbol"><KeyRound size={21} /></span><span className="settings-row__label">{t('Meal estimates')}</span><ChevronRight size={17} /></button>
         <ContactSheet />
       </div></section>
       <section><h2>{t("Your data")}</h2><div className="settings-group">

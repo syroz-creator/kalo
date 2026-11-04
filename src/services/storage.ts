@@ -173,6 +173,15 @@ export function saveUserProfile(profile: UserProfile): void {
   }
 }
 
+export function saveProfileAge(age: number): UserProfile {
+  if (!Number.isInteger(age) || age < 10 || age > 100) throw new UserFacingError('Enter an age from 10 to 100.');
+  const profile = { ...loadUserProfile(), age };
+  try { localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(profile)); }
+  catch { throw new UserFacingError('Your age could not be saved. Free some device storage and try again.'); }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('kalo-profile-updated'));
+  return profile;
+}
+
 const HISTORY_BACKUP = 'kalo_logged_items_backup_v1';
 const REMOVED_MEALS = 'kalo_removed_meals_v1';
 const UNREADABLE_HISTORY = 'kalo_unreadable_meals_v1';

@@ -1,7 +1,17 @@
 import { proMessages } from './proMessages';
+import { sharedMealMessages } from './sharedMealMessages';
 // English source messages remain the fallback; each entry is [Palestinian Arabic, Hebrew].
 export const messages: Record<string, readonly [string, string]> = {
   ...proMessages,
+  ...sharedMealMessages,
+  "Check your saved age": ["راجع عمرك المحفوظ", "בדיקת הגיל השמור"],
+  "Your saved age is {age}.": ["عمرك المحفوظ هو {age}.", "הגיל השמור שלך הוא {age}."],
+  "Your saved age could not be read.": ["مش قادرين نقرأ عمرك المحفوظ.", "לא ניתן לקרוא את הגיל השמור שלך."],
+  "Gemini meal estimates require age 18 or over. If your saved age is incorrect, update it below to retry.": ["تقديرات الوجبات من Gemini متاحة لعمر 18 وفوق. إذا عمرك المحفوظ غلط، صحّحه تحت وجرّب كمان مرّة.", "הערכות ארוחות ב-Gemini זמינות מגיל 18. אם הגיל השמור שגוי, יש לעדכן אותו למטה ולנסות שוב."],
+  "Save age & retry": ["احفظ العمر وجرّب كمان مرّة", "שמירת הגיל וניסיון חוזר"],
+  "Your saved profile age does not meet the 18+ requirement. Check your age to continue.": ["العمر المحفوظ بملفّك أقل من شرط 18 وفوق. راجع عمرك عشان تكمّل.", "הגיל השמור בפרופיל אינו עומד בדרישת גיל 18 ומעלה. יש לבדוק את הגיל כדי להמשיך."],
+  "Enter an age from 10 to 100.": ["حط عمر من 10 لـ 100.", "יש להזין גיל בין 10 ל-100."],
+  "Your age could not be saved. Free some device storage and try again.": ["ما قدرنا نحفظ عمرك. فضّي مساحة عالجهاز وجرّب كمان مرّة.", "לא ניתן לשמור את הגיל. יש לפנות מקום במכשיר ולנסות שוב."],
   "Your key stays on this device. Meal photos and descriptions go directly to Google Gemini when you request an estimate.": ["مفتاحك بضلّ على هالجهاز. صور الوجبات ووصفها بتنبعت مباشرة لـ Google Gemini لما تطلب تقدير.","המפתח נשאר במכשיר הזה. תמונות ותיאורי ארוחות נשלחים ישירות ל-Google Gemini כשמבקשים הערכה."],
   "Allow sending meal photos and descriptions to Google Gemini for estimates.": ["بوافق أبعت صور الوجبات ووصفها لـ Google Gemini للتقدير.","אני מסכים/ה לשלוח תמונות ותיאורי ארוחות ל-Google Gemini להערכות."],
   "Gemini estimates are available to adults aged 18 and over. You can still log meals manually.": ["تقديرات Gemini متاحة للكبار من عمر 18 وفوق. بتقدر تضلّ تسجّل وجباتك يدويّاً.","הערכות Gemini זמינות לבני 18 ומעלה. עדיין אפשר לרשום ארוחות ידנית."],

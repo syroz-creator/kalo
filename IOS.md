@@ -2,8 +2,8 @@
 
 The Capacitor project is `ios/App/App.xcodeproj`, scheme `App`, bundle identifier
 `com.ahmaduwaida.kalo`. Meals, water, workouts and progress photos stay on the device.
-Estimates use the personal Gemini key entered in Settings, directly from the
-device. The hosted server is used for contact messages, not meal analysis.
+Shared estimates go through the hosted Kalo server to OpenAI. Testers do not
+need an API key. Personal Gemini keys remain an optional alternative in Settings.
 
 ## Build and Install
 
@@ -25,14 +25,19 @@ without changing the system-wide selection.
 
 ## Meal Estimates
 
-Open Settings > Gemini API key on the iPhone, enter your own key, review and
-confirm photo processing, then choose Check & save. The native app cannot inherit
-the key saved in Safari. Keys are deliberately excluded from backup exports.
+Configure `OPENAI_API_KEY` privately on the hosted server and deploy it first.
+The native app sends shared estimates to `https://kalo-klfs.onrender.com` by
+default. See `DEPLOYMENT.md` for beta limits and persistent usage storage.
 
-The camera button opens the native camera without an invitation or API key.
-If a key is missing after taking a photo, Kalo offers key setup and manual logging.
-With a saved key, the photo proceeds directly to the estimate. Camera cancellation,
-permissions and gallery selection must also be tested on physical hardware.
+The camera button opens without an invitation or API key. After selecting a
+photo, review and enable meal processing once, then request the estimate. The
+same consent applies to described meals. Consent stays on that device and is
+excluded from backups. Turn it off in Settings > Meal estimates at any time.
+
+A saved personal Gemini key takes precedence and sends estimates directly to
+Google. Remove it in Settings > Meal estimates > Personal Gemini key to use
+shared scans. Camera cancellation, permissions and gallery selection must also
+be tested on physical hardware.
 
 ## Device Checks
 
@@ -53,4 +58,4 @@ sandbox testing. Production prices must be configured in App Store Connect.
 
 Personal-device testing does not publish the app. TestFlight and App Store release
 are separate signing, membership and review workflows. Review provider terms,
-privacy disclosures and the personal-key approach before public distribution.
+privacy disclosures, shared scan limits and access controls before public distribution.

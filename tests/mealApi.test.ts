@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { analyzeMealDescription, analyzeMealPhoto, checkGeminiKey, getGeminiKey, removeGeminiKey, saveGeminiKey, scanTimeoutMs } from '../src/services/mealApi';
+import { analyzeMealDescription, analyzeMealPhoto, MealAgeError, checkGeminiKey, getGeminiKey, removeGeminiKey, saveGeminiKey, scanTimeoutMs } from '../src/services/mealApi';
+import { saveProfileAge } from '../src/services/storage';
 import { mealAttemptTimeoutMs } from '../src/services/mealAnalyzer';
 import { getUserErrorMessage } from '../src/utils/userFacingError';
 
@@ -33,9 +34,9 @@ test('keys are trimmed, persist locally, and can be removed without deleting mea
   assert(entries.has('kalo_logged_items_v2'));
 });
 
-test('scanning without a saved key asks for settings and makes no request', async t => {
+test('scanning without a saved key or consent asks for meal processing and makes no request', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected network call'); });
-  await assert.rejects(analyzeMealPhoto(photo), /Settings > Gemini API key/);
+  await assert.rejects(analyzeMealPhoto(photo), /Allow meal processing/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 
@@ -43,8 +44,36 @@ test('provider age restrictions stop uploads without depending on an invite or h
   saveGeminiKey('personal-test-key');
   entries.set('kalo_user_profile_v2', JSON.stringify({ age: 17 }));
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected upload'); });
-  await assert.rejects(analyzeMealPhoto(photo), /adults aged 18/);
+  await assert.rejects(analyzeMealPhoto(photo), (error: unknown) => error instanceof MealAgeError && error.savedAge === 17);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('correcting the saved age from 17 to exactly 18 allows retrying the same photo and preserves the profile', async t => {
+  saveGeminiKey('personal-test-key');
+  entries.set('kalo_user_profile_v2', JSON.stringify({ age: 17, weightKg: 72, hasCompletedOnboarding: true, customTargetCalories: 2300 }));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => generation(meal));
+  await assert.rejects(analyzeMealPhoto(photo), MealAgeError);
+  assert.equal(fetch.mock.callCount(), 0);
+  saveProfileAge(18);
+  const profile = JSON.parse(entries.get('kalo_user_profile_v2')!);
+  assert.equal(profile.age, 18);
+  assert.equal(profile.weightKg, 72);
+  assert.equal(profile.hasCompletedOnboarding, true);
+  assert.equal(profile.customTargetCalories, 2300);
+  assert.equal((await analyzeMealPhoto(photo)).totalCalories, 180);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('age corrections reject invalid input and failed saves leave the previous profile intact', async t => {
+  saveGeminiKey('personal-test-key');
+  const original = JSON.stringify({ age: 17, weightKg: 72 });
+  entries.set('kalo_user_profile_v2', original);
+  for (const age of [NaN, 18.5, 9, 101]) assert.throws(() => saveProfileAge(age), /Enter an age/);
+  assert.equal(entries.get('kalo_user_profile_v2'), original);
+  t.mock.method(globalThis.localStorage, 'setItem', () => { throw new Error('Quota exceeded'); });
+  assert.throws(() => saveProfileAge(18), /age could not be saved/);
+  assert.equal(entries.get('kalo_user_profile_v2'), original);
+  await assert.rejects(analyzeMealDescription('Eggs'), MealAgeError);
 });
 
 test('a photo goes directly to Gemini with the device key and computes nutrition totals', async t => {
@@ -354,7 +383,7 @@ test('empty, overly long and unconfigured descriptions make no network request',
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected request'); });
   await assert.rejects(analyzeMealDescription(' '), /Describe your meal first/);
   await assert.rejects(analyzeMealDescription('a'.repeat(2001)), /2,000 characters/);
-  await assert.rejects(analyzeMealDescription('rice and chicken'), /Settings > Gemini API key/);
+  await assert.rejects(analyzeMealDescription('rice and chicken'), /Allow meal processing/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Camera, RefreshCw, SquarePen } from 'lucide-react';
 import { t } from '../i18n';
 import type { AnalyzedFoodItem, MealAnalysisResult, MealScanDraft, MealType } from '../types';
-import { analyzeMealPhoto, getGeminiKey } from '../services/mealApi';
+import { analyzeMealPhoto, hasMealAccess, MealAgeError } from '../services/mealApi';
 import { getUserErrorMessage } from '../utils/userFacingError';
 import { totalFoodNutrition } from '../utils/mealPortions';
 import { useDialogFocus } from '../utils/useDialogFocus';
@@ -11,7 +11,8 @@ import { MealScanLoading } from './MealScanLoading';
 import { MealScanResult, type ScanDraftFields } from './MealScanResult';
 import { validWaterMl } from '../utils/water';
 import { prepareMealImage } from '../services/mealImage';
-import { GeminiKeySettings } from './GeminiKeySettings';
+import { MealEstimateSettings } from './MealEstimateSettings';
+import { MealAgeCorrection } from './MealAgeCorrection';
 
 interface AiMealScannerProps {
   targetMeal: MealType;
@@ -29,7 +30,7 @@ const fields = ['calories', 'protein', 'carbs', 'fat'] as const;
 const emptyNutrition = { calories: '', protein: '', carbs: '', fat: '' };
 
 export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, onLogMealResult, onSaveMealResult, onBarcode, onClose, onNativeCameraPendingChange, onDescribeMeal, onLogManually }: AiMealScannerProps) {
-  const [connected, setConnected] = useState(() => !!getGeminiKey());
+  const [connected, setConnected] = useState(hasMealAccess);
   const [photo, setPhoto] = useState<string | null>(null);
   const [result, setResult] = useState<MealAnalysisResult | null>(null);
   const [editedItems, setEditedItems] = useState<AnalyzedFoodItem[]>([]);
@@ -39,6 +40,7 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
   const [adjusted, setAdjusted] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
+  const [ageError, setAgeError] = useState<MealAgeError | null>(null);
   const [resultDetails, setResultDetails] = useState('');
   const request = useRef<AbortController | null>(null);
   const imageIdentity = useRef('');
@@ -57,7 +59,7 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
   const analyze = useCallback(async (imageUrl: string, details = '') => {
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
-    setAnalyzing(true); setError(''); setSaved(false);
+    setAnalyzing(true); setError(''); setAgeError(null); setSaved(false);
     setDraft(value => ({ ...value, details }));
     try {
       const prepared = imageIdentity.current === imageUrl ? null : await prepareMealImage(imageUrl, controller.signal, true);
@@ -76,7 +78,10 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
       setAdjusted(false);
       setDraft(value => ({ ...value, name: data.dishName, details, waterMl: String(data.waterMl ?? 0), nutrition: { calories: String(data.totalCalories), protein: String(data.totalProtein), carbs: String(data.totalCarbs), fat: String(data.totalFat) } }));
     } catch (failure) {
-      if (!controller.signal.aborted) setError(getUserErrorMessage(failure, 'We could not estimate this meal. Please try again, or log it manually.'));
+      if (!controller.signal.aborted) {
+        setAgeError(failure instanceof MealAgeError ? failure : null);
+        setError(getUserErrorMessage(failure, 'We could not estimate this meal. Please try again, or log it manually.'));
+      }
     } finally { if (!controller.signal.aborted) setAnalyzing(false); }
   }, [connected]);
   useEffect(() => { setDraft(value => ({ ...value, meal: targetMeal })); }, [targetMeal]);
@@ -106,7 +111,7 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
   const retake = () => {
     request.current?.abort(); setAnalyzing(false); setPhoto(null); setResult(null); setEditedItems([]); setSaved(false); setAdjusted(false); setError('');
     setDraft(value => ({ ...value, name: '', details: '', waterMl: '0', nutrition: emptyNutrition }));
-    setResultDetails(''); imageIdentity.current = '';
+    setResultDetails(''); setAgeError(null); imageIdentity.current = '';
   };
   const cancelScan = () => {
     request.current?.abort(); setAnalyzing(false); setError('');
@@ -138,7 +143,7 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
     {photo && <img className="scan-workspace__photo" src={photo} alt={t('Meal preview')} />}
     {analyzing ? <MealScanLoading onCancel={cancelScan} /> : photo && !connected ? <div className="scan-photo-access">
       <img className="scan-photo-access__preview" src={photo} alt={t('Meal preview')} />
-      <GeminiKeySettings onBack={retake} inline onConnected={() => setConnected(true)} />
+      <MealEstimateSettings onBack={retake} inline onConnected={() => { setConnected(true); }} />
       {onLogManually && <button type="button" className="primary-command" onClick={onLogManually}><SquarePen size={18} />{t('Log manually')}</button>}
       <button type="button" className="text-back" onClick={close}>{t('Cancel')}</button>
     </div> : result ? <MealScanResult
@@ -146,7 +151,17 @@ export function AiMealScanner({ targetMeal, initialImage, onChangeTargetMeal, on
       onRefine={() => { if (photo) { (document.activeElement as HTMLElement | null)?.blur(); void analyze(photo, draft.details); } }}
       onLog={() => void persist('log')} onSave={() => void persist('save')} onRetake={retake} onClose={close}
       valid={valid} canRefine={draft.details.trim() !== resultDetails} busy={busy} saved={saved} error={error} adjusted={adjusted}
-    /> : error ? <div className="scan-error-backdrop"><section className="scan-error" role="alert"><AlertCircle size={30} /><h2>{t('Could not analyze photo')}</h2><p>{t(String(error))}</p>{photo && <button type="button" className="primary-command" onClick={() => void analyze(photo, draft.details)}><RefreshCw size={18} />{t('Try again')}</button>}<button type="button" className="text-back" onClick={retake}><Camera size={18} />{t('Take another photo')}</button>{onDescribeMeal && <button type="button" className="text-back" onClick={onDescribeMeal}><SquarePen size={18} />{t('Describe instead')}</button>}<button type="button" className="scan-error__close" onClick={close}>{t('Cancel')}</button></section></div> : photo && <div className="scan-photo-review">
+    /> : error ? <div className="scan-error-backdrop"><section className="scan-error" role="alert">
+      <AlertCircle size={30} /><h2>{ageError ? t('Check your saved age') : t('Could not analyze photo')}</h2>
+      {ageError ? <MealAgeCorrection savedAge={ageError.savedAge} onSaved={() => { if (photo) void analyze(photo, draft.details); }} />
+        : <><p>{t(String(error))}</p>{photo && <button type="button" className="primary-command" onClick={() => void analyze(photo, draft.details)}><RefreshCw size={18} />{t('Try again')}</button>}</>}
+      <div className="scan-error__actions">
+        {ageError && onLogManually && <button type="button" className="text-back" onClick={onLogManually}><SquarePen size={18} />{t('Log manually')}</button>}
+        <button type="button" className="text-back" onClick={retake}><Camera size={18} />{t('Take another photo')}</button>
+        {!ageError && onDescribeMeal && <button type="button" className="text-back" onClick={onDescribeMeal}><SquarePen size={18} />{t('Describe instead')}</button>}
+        <button type="button" className="scan-error__close" onClick={close}>{t('Cancel')}</button>
+      </div>
+    </section></div> : photo && <div className="scan-photo-review">
       <button type="button" className="primary-command" onClick={() => void analyze(photo, draft.details)}>{t('Estimate meal')}</button>
       <button type="button" className="text-back" onClick={retake}><Camera size={18} />{t('Take another photo')}</button>
       <button type="button" className="text-back" onClick={close}>{t('Cancel')}</button>

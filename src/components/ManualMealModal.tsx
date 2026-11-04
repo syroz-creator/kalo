@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronLeft, Check, Loader2, Sparkles, X } from 'lucide-react';
 import type { AnalyzedFoodItem, LoggedItem, MealAnalysisResult, MealType } from '../types';
 import { useDialogFocus } from '../utils/useDialogFocus';
-import { analyzeMealDescription } from '../services/mealApi';
+import { analyzeMealDescription, MealAgeError } from '../services/mealApi';
 import { getUserErrorMessage } from '../utils/userFacingError';
 import { MealPortionEditor } from './MealPortionEditor';
 import { totalFoodNutrition } from '../utils/mealPortions';
-import { getGeminiKey } from '../services/mealApi';
-import { GeminiKeySettings } from './GeminiKeySettings';
+import { hasMealAccess } from '../services/mealApi';
+import { MealEstimateSettings } from './MealEstimateSettings';
+import { MealAgeCorrection } from './MealAgeCorrection';
 
 export function ManualMealModal({ meal: initialMeal, initialMode = 'manual', date, onClose, onLog }: { meal: MealType; initialMode?: 'manual' | 'describe'; date: string; onClose: () => void; onLog: (item: Omit<LoggedItem, 'id' | 'createdAt'>) => Promise<boolean> }) {
-  const [connected, setConnected] = useState(() => !!getGeminiKey());
+  const [connected, setConnected] = useState(hasMealAccess);
   const [saving, setSaving] = useState(false);
   const [meal, setMeal] = useState(initialMeal);
   const [mode, setMode] = useState(initialMode);
@@ -20,6 +21,7 @@ export function ManualMealModal({ meal: initialMeal, initialMode = 'manual', dat
   const [editedItems, setEditedItems] = useState<AnalyzedFoodItem[]>([]);
   const [estimating, setEstimating] = useState(false);
   const [error, setError] = useState('');
+  const [ageError, setAgeError] = useState<MealAgeError | null>(null);
   const errorMessage = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
@@ -33,7 +35,7 @@ export function ManualMealModal({ meal: initialMeal, initialMode = 'manual', dat
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     descriptionInput.current?.blur();
-    setEstimating(true); setError(''); setEstimate(null); setName('');
+    setEstimating(true); setError(''); setAgeError(null); setEstimate(null); setName('');
     setNutrition({ calories: '', protein: '', carbs: '', fat: '' });
     try {
       const result = await analyzeMealDescription(description, controller.signal);
@@ -41,7 +43,10 @@ export function ManualMealModal({ meal: initialMeal, initialMode = 'manual', dat
       setEstimate(result); setEditedItems(result.items); setName(result.dishName);
       setNutrition({ calories: String(result.totalCalories), protein: String(result.totalProtein), carbs: String(result.totalCarbs), fat: String(result.totalFat) });
     } catch (failure) {
-      if (!controller.signal.aborted) setError(getUserErrorMessage(failure, 'We could not estimate this meal. Please try again, or log it manually.'));
+      if (!controller.signal.aborted) {
+        setAgeError(failure instanceof MealAgeError ? failure : null);
+        setError(getUserErrorMessage(failure, 'We could not estimate this meal. Please try again, or log it manually.'));
+      }
     } finally { if (!controller.signal.aborted) setEstimating(false); }
   };
   const cancelEstimate = () => { request.current?.abort(); setEstimating(false); setError('Estimate cancelled.'); };
@@ -62,15 +67,16 @@ export function ManualMealModal({ meal: initialMeal, initialMode = 'manual', dat
         <button type="button" className="text-back" onClick={onClose}><ChevronLeft size={19} />{t("Today")}</button>
         <h1 id="manual-title">{t("Log a meal")}</h1>
         <fieldset className="meal-segments meal-input-modes"><legend className="sr-only">{t("Meal entry")}</legend><div>{(['describe', 'manual'] as const).map(value => <button type="button" key={value} disabled={estimating} aria-pressed={mode === value} className={mode === value ? 'is-selected' : ''} onClick={() => { setMode(value); setError(''); }}>{value === 'describe' ? t('Describe') : t('Manual')}</button>)}</div></fieldset>
-        {mode === 'describe' && !connected && <GeminiKeySettings inline onBack={() => setMode('manual')} onConnected={() => setConnected(true)} />}
+        {mode === 'describe' && !connected && <MealEstimateSettings inline onBack={() => setMode('manual')} onConnected={() => setConnected(true)} />}
         {mode === 'describe' && connected && <>
           <div className="app-field"><label htmlFor="meal-description">{t("Meal description")}</label><textarea id="meal-description" ref={descriptionInput} autoFocus={initialMode === 'describe'} value={description} disabled={estimating} maxLength={2000} rows={4} placeholder={t("e.g. 200 g grilled chicken, 1 cup rice, salad and 1 tbsp olive oil")} onChange={event => {
             setDescription(event.target.value); setError('');
             if (estimate) { setEstimate(null); setName(''); setNutrition({ calories: '', protein: '', carbs: '', fat: '' }); }
           }} /></div>
           {estimating ? <div className="meal-scan__status" role="status"><Loader2 size={20} className="animate-spin" /><span>{t("Estimating your meal...")}</span><button type="button" className="icon-command" aria-label={t("Cancel estimate")} title={t("Cancel estimate")} onClick={cancelEstimate}><X size={20} /></button></div>
-            : <button type="button" className="primary-command" disabled={!description.trim()} onClick={() => void estimateMeal()}><Sparkles size={18} />{error ? t('Try again') : t('Estimate nutrition')}</button>}
+            : !(error && ageError) && <button type="button" className="primary-command" disabled={!description.trim()} onClick={() => void estimateMeal()}><Sparkles size={18} />{error ? t('Try again') : t('Estimate nutrition')}</button>}
           {error && <div ref={errorMessage} className="meal-scan__error" role="alert"><AlertCircle size={20} /><p>{t(String(error))}</p></div>}
+          {error && ageError && <MealAgeCorrection savedAge={ageError.savedAge} onSaved={() => void estimateMeal()} />}
           {estimate && <section className="meal-estimate" aria-label={t("Estimated meal")}><h2>{estimate.dishName}</h2><p className="detail-calories"><strong>{Math.round(Number(nutrition.calories) || 0)}</strong> {t("kcal")}</p><MealPortionEditor items={estimate.items} onChange={items => { setEditedItems(items); const totals = totalFoodNutrition(items); setNutrition({ calories: String(totals.calories), protein: String(totals.protein), carbs: String(totals.carbs), fat: String(totals.fat) }); }} />{estimate.notes && <p className="settings-note">{estimate.notes}</p>}</section>}
         </>}
         {(mode === 'manual' || estimate) && <label className="app-field">{t("Meal name")}<input autoFocus={initialMode === 'manual' && mode === 'manual'} required value={name} onChange={event => setName(event.target.value)} placeholder={t("e.g. Eggs on toast")} /></label>}

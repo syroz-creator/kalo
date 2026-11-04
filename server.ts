@@ -5,19 +5,22 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer } from 'node:http';
 import { createContactRouter, type ContactOptions } from './server/contact';
+import { createSharedMealRouter, type SharedMealOptions } from './server/sharedMeals';
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function createApp(options: { contact?: ContactOptions } = {}) {
+export function createApp(options: { contact?: ContactOptions; meals?: SharedMealOptions } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  // Render terminates HTTPS at its reverse proxy. Trust only the nearest hop,
+  // rather than arbitrary forwarded addresses supplied by callers.
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1);
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api/contact', createContactRouter(options.contact));
+  app.use('/api/meals/analyze', createSharedMealRouter(options.meals));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
-  // Device-owned Gemini keys are used directly. Never expose the owner's key
-  // through an anonymous hosted meal-analysis endpoint.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, error: 'This API endpoint is unavailable.' }));
   return app;
 }

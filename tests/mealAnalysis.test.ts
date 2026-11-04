@@ -176,7 +176,7 @@ async function withServer(run: (url: string) => Promise<void>) {
   finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 }
 
-test('the hosted server has no invite gate and never exposes shared-key meal generation', async () => {
+test('legacy meal and invite endpoints stay unavailable', async () => {
   await withServer(async url => {
     assert.deepEqual(await (await fetch(`${url}/api/health`)).json(), { status: 'ok' });
     for (const endpoint of ['/api/analyze-meal', '/api/beta/session']) {

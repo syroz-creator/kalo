@@ -68,6 +68,11 @@ export default function App() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   useEffect(() => { setSoundEnabled(sounds); try { localStorage.setItem('kalo-sounds', String(sounds)); } catch { /* Sound preferences remain usable without storage. */ } }, [sounds]);
   useEffect(() => { saveUserProfile(userProfile); }, [userProfile]);
+  useEffect(() => {
+    const reloadProfile = () => setUserProfile(loadUserProfile());
+    window.addEventListener('kalo-profile-updated', reloadProfile);
+    return () => window.removeEventListener('kalo-profile-updated', reloadProfile);
+  }, []);
   useEffect(() => { saveWorkouts(workouts); }, [workouts]);
   useEffect(() => {
     if (opening) return;
