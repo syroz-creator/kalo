@@ -110,7 +110,9 @@
   .challenge-editor .challenge-grid button, .challenge-grid button small { font-size: 9px; }
 }
 .exercise-info > summary { cursor: pointer; color: var(--gold); padding-block: 7px; font-size: 12px; }
-.exercise-demo { width: 100%; max-height: 148px; background: var(--surface); border-radius: 12px; padding: 8px; }
+.exercise-demo { display: grid; place-items: center; width: 100%; height: 148px; font-size: 12px; color: var(--muted); background: var(--surface); border-radius: 12px; padding: 8px; }
+.exercise-demo img { width: 100%; height: 132px; object-fit: contain; }
+.exercise-demo + small a { color: var(--gold); text-decoration: underline; }
 .challenge-journal article { padding-block: 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .challenge-journal article p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .challenge-journal img { margin-block: 10px; max-height: 360px; object-fit: contain; }

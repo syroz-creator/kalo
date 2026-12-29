@@ -99,4 +99,9 @@ export const challengeMessages: Record<string, readonly [string, string]> = {
   'No journal entries yet': ['لسّا ما في يوميّات', 'אין עדיין רשומות ביומן'],
   'Milestone photo': ['صورة الإنجاز', 'תמונת הישג'],
   'Journal unavailable. Check the photo and device storage, then try again.': ['اليوميّات مش متاحة. تأكّد من الصورة ومساحة الجهاز وجرّب كمان مرّة.', 'היומן לא זמין. בדקו את התמונה ואת האחסון במכשיר ונסו שוב.'],
+  'Loading animation…': ['جارٍ تحميل الحركة…', 'ההדגמה נטענת…'],
+  'Animation unavailable': ['الحركة مش متاحة', 'ההדגמה אינה זמינה'],
+  'ExerciseDB by AscendAPI': ['ExerciseDB من AscendAPI', 'ExerciseDB מאת AscendAPI'],
+  'Bench support shown. ': ['المثال مع إسناد على مقعد. ', 'ההדגמה עם תמיכה בספסל. '],
+  'Step shown. ': ['المثال على درجة. ', 'ההדגמה על מדרגה. '],
 };
