@@ -18,7 +18,7 @@ test('calendar spans 100 local dates including leap day and tracks today through
   days.forEach((day, i) => {
     assert.equal(day.date, addDaysToKey(start, i));
     assert.equal(currentIndex(first, day.date), i);
-    assert.equal(day.lifts.length > 0, [0, 2, 4].includes(i % 7));
+    assert.equal(day.lifts.length > 0, [0, 1, 3, 4].includes(i % 7));
     for (const lift of day.lifts) {
       assert.ok(lift.reps > 0 && lift.sets > 0);
       for (const lang of ['ar', 'he'] as const) assert.notEqual(translate(lift.name, lang), lift.name);
@@ -30,13 +30,13 @@ test('calendar spans 100 local dates including leap day and tracks today through
 });
 
 test('all exercises or recovery plus three habits count once and can be undone', () => {
-  const [workout, rest] = first.days;
+  const [workout, , rest] = first.days;
   assert.equal(isComplete({ ...finish(workout), lifts: workout.lifts }), false);
   assert.equal(isComplete({ ...finish(rest), recovered: false }), false);
   for (const key of habits) assert.equal(isComplete({ ...finish(rest), [key]: false }), false);
-  assert.equal(updateDay(first, start, 1, finish(rest)), first);
+  assert.equal(updateDay(first, start, 2, finish(rest)), first);
   const logged = updateDay(first, start, 0, finish(workout));
-  const both = updateDay(logged, rest.date, 1, finish(rest));
+  const both = updateDay(logged, rest.date, 2, finish(rest));
   assert.equal(both.days.filter(isComplete).length, 2);
   assert.equal(updateDay(both, rest.date, 0, workout).days.filter(isComplete).length, 1);
   assert.equal(workoutHistory(both.days).length, 1);
@@ -97,7 +97,7 @@ test('resuming a partially logged session keeps its original date in history and
   const resumed = resumeChallenge(paused, later);
   assert.equal(resumed.days[0].date, later);
   assert.equal(workoutHistory(resumed.days)[0].date, start);
-  assert.equal(strengthHistory(resumed.days, 'kg').get('Goblet squat')?.[0].date, start);
+  assert.equal(strengthHistory(resumed.days, 'kg').get('Dumbbell floor press')?.[0].date, start);
   const cleared = updateDay(resumed, later, 0, { ...resumed.days[0], lifts: first.days[0].lifts });
   assert.equal(cleared.days[0].workoutDate, undefined);
 });
@@ -116,7 +116,7 @@ test('history includes only checked lifts and compares entries in the selected u
   assert.equal(displayWeight(history[1].lifts[0], 'lb'), 8.8);
   const series = strengthHistory(entries, 'kg');
   assert.equal(series.size, 1);
-  assert.deepEqual(series.get('Goblet squat')?.map(point => point.amount), [4, 5]);
+  assert.deepEqual(series.get('Dumbbell floor press')?.map(point => point.amount), [4, 5]);
 });
 
 test('progress round trips independently of Kalo records and rejects stale or damaged saves', t => {
@@ -144,4 +144,56 @@ test('progress round trips independently of Kalo records and rejects stale or da
     assert.equal(map.get(challengeKey), raw);
   }
   assert.equal(map.get('kalo_workouts_v2'), 'existing');
+});
+
+test('the split follows local weekdays regardless of start date, and custom logging stays separate', async () => {
+  const { sessionName, upgradeSchedule } = await import('../src/utils/challenge');
+  const challenge = startChallenge('2026-12-30');
+  assert.deepEqual(challenge.days.slice(0, 7).map(sessionName),
+    ['Recovery', 'Legs & Core', 'Shoulders & Traps', 'Rest', 'Rest', 'Chest & Triceps', 'Back & Biceps']);
+  for (const day of challenge.days) {
+    assert.deepEqual(day.lifts, first.plan[parseDateKey(day.date).getDay()]);
+    assert.ok(day.lifts.every(lift => lift.range && lift.sets === 2));
+  }
+  const day = finish(challenge.days[5]);
+  day.lifts[0] = { ...day.lifts[0], done: false, skipped: true };
+  day.lifts[1].substitute = 'Wall press';
+  assert.equal(isComplete(day), true);
+  assert.deepEqual(workoutHistory([day])[0].lifts.map(l => l.name), ['Wall press', 'Overhead triceps extensions']);
+  const old = (names: string[]) => names.map(name => ({ name, sets: 2, reps: 10 }));
+  const plan = [[], old(['Goblet squat','Dumbbell floor press','Bent-over row','Dead bug']), [],
+    old(['Dumbbell Romanian deadlift','Seated shoulder press','Hammer curl','Calf raise']), [],
+    old(['Goblet squat','Bent-over row','Dumbbell floor press','Glute bridge','Dead bug']), old(['My exercise'])];
+  const legacy = startChallenge(start, plan);
+  delete legacy.schedule;
+  legacy.days[0] = finish(legacy.days[0]);
+  legacy.days[1].water = true;
+  const upgraded = upgradeSchedule(legacy, legacy.days[1].date);
+  assert.deepEqual(upgraded.days[0], legacy.days[0]);
+  assert.equal(upgraded.days[1].water, true);
+  assert.equal(upgraded.days[1].lifts.length, 4);
+  assert.deepEqual(upgraded.days[5].lifts, plan[6]);
+  assert.deepEqual(upgraded.days[7].lifts, first.days[0].lifts);
+  assert.equal(upgradeSchedule(upgraded, start), upgraded);
+});
+
+test('milestone journal stores notes and photos independently and deletes photos without losing notes', async () => {
+  const { indexedDB } = await import('fake-indexeddb');
+  const { milestones, addEntry, journalEntries, deleteEntryPhoto, deleteEntry } = await import('../src/services/challengeJournal');
+  Object.defineProperty(globalThis, 'indexedDB', { value: indexedDB, configurable: true });
+  try {
+    assert.deepEqual(milestones, [1, 20, 40, 60, 80, 100]);
+    await assert.rejects(addEntry(19, 'test'));
+    await assert.rejects(addEntry(20, ''));
+    const a = await addEntry(1, 'Energy', 'photo');
+    const b = await addEntry(20, '', 'photo');
+    await deleteEntryPhoto(a.id);
+    await deleteEntryPhoto(b.id);
+    const entries = await journalEntries();
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].note, 'Energy');
+    assert.equal(entries[0].photo, undefined);
+    await deleteEntry(a.id);
+    assert.deepEqual(await journalEntries(), []);
+  } finally { Reflect.deleteProperty(globalThis, 'indexedDB'); }
 });

@@ -66,7 +66,7 @@ export function ChallengePlan({ plan, weekday, onSave, onClose, failed }: PlanPr
           {(['sets', 'reps'] as const).map(field => <label className="app-field" key={field}>
             {field === 'sets' ? t('Sets') : t('Reps')}
             <input type="number" inputMode="numeric" required min={1} max={field === 'sets' ? 99 : 999}
-              value={item[field] || ''} onChange={event => update(row, { [field]: Number(event.target.value) })} />
+              value={item[field] || ''} onChange={event => update(row, { [field]: Number(event.target.value), ...(field === 'reps' && { range: false }) })} />
           </label>)}
           <button type="button" className="icon-command" aria-label={t('Remove {name}', { name: exerciseTitle(item) })}
             onClick={() => {

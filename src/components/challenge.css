@@ -109,3 +109,9 @@
   .challenge-grid { gap: 3px; }
   .challenge-editor .challenge-grid button, .challenge-grid button small { font-size: 9px; }
 }
+.exercise-info > summary { cursor: pointer; color: var(--gold); padding-block: 7px; font-size: 12px; }
+.exercise-demo { width: 100%; max-height: 148px; background: var(--surface); border-radius: 12px; padding: 8px; }
+.challenge-journal article { padding-block: 14px; border-top: 1px solid var(--border); font-size: 13px; }
+.challenge-journal article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.challenge-journal img { margin-block: 10px; max-height: 360px; object-fit: contain; }
+.challenge-journal fieldset { min-width: 0; }

@@ -3,9 +3,11 @@ import { Check, ChevronLeft, ChevronRight, Droplets, Dumbbell, Ellipsis, Leaf, M
 import { getLocale, t } from '../i18n';
 import { challengeKey, loadChallenge, saveChallenge } from '../services/challenge';
 import { changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
-  strengthHistory, updateDay, workoutHistory, type Challenge, type ChallengeDay, type Unit } from '../utils/challenge';
+  strengthHistory, updateDay, workoutHistory, upgradeSchedule, sessionName, recovery, type Challenge, type ChallengeDay, type Unit } from '../utils/challenge';
 import { parseDateKey } from '../utils/date';
 import { useDialogFocus } from '../utils/useDialogFocus';
+import { ExerciseGuide } from './ExerciseGuide';
+import { ChallengeJournal } from './ChallengeJournal';
 import { ChallengePlan, exerciseTitle } from './ChallengePlan';
 
 const views = ['Day plan', 'Calendar', 'History'] as const;
@@ -31,27 +33,48 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
 
   return <fieldset disabled={disabled} className="challenge-checklist">
     <div className="challenge-line">
-      <h3>{training ? <Dumbbell size={18} /> : <Leaf size={18} />}{training ? t('Dumbbells') : t('Rest & recovery')}</h3>
+      <h3>{training ? <Dumbbell size={18} /> : <Leaf size={18} />}{t(sessionName(day))}</h3>
       {training && <small>{t('Weight ({unit}), optional', { unit: t(unit) })}</small>}
     </div>
     {training ? <>
-      {day.lifts.map((lift, i) => <div key={i} className="challenge-row">
-        <label>
-          <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked })} />
-          <span><bdi>{exerciseTitle(lift)}</bdi><small>{t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.reps })}</small></span>
-        </label>
-        <input type="number" inputMode="decimal" min="0" step="any" placeholder="—"
-          aria-label={t('{name} weight ({unit})', { name: exerciseTitle(lift), unit: t(unit) })}
-          defaultValue={displayWeight(lift, unit) ?? ''} onChange={event => {
-            const amount = event.target.valueAsNumber;
-            patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
-          }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
+      {day.lifts.map((lift, i) => <div key={i}>
+        <div className="challenge-row">
+          <label>
+            <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked, skipped: false })} />
+            <span><bdi>{lift.substitute || exerciseTitle(lift)}</bdi><small>{lift.skipped ? t('Skipped') : t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.range ? '8–12' : lift.reps })}</small></span>
+          </label>
+          <input disabled={lift.skipped} type="number" inputMode="decimal" min="0" step="any" placeholder="—"
+            aria-label={t('{name} weight ({unit})', { name: lift.substitute || exerciseTitle(lift), unit: t(unit) })}
+            defaultValue={displayWeight(lift, unit) ?? ''} onChange={event => {
+              const amount = event.target.valueAsNumber;
+              patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
+            }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
+        </div>
+        <details className="exercise-info">
+          <summary>{t('Guide & options')}</summary>
+          {!lift.custom && <ExerciseGuide name={lift.name} />}
+          <label className="app-field">{t('Substitute for {name}', { name: exerciseTitle(lift) })}
+            <input type="text" maxLength={80} dir="auto" disabled={lift.done || lift.skipped}
+              value={lift.substitute ?? ''} onChange={event => patchLift(i, { substitute: event.target.value.trimStart() })} />
+          </label>
+          {lift.range && <label className="app-field">{t('Reps per set')}
+            <input type="number" min="1" max="999" inputMode="numeric" defaultValue={lift.reps}
+              onChange={event => { if (event.target.value && event.target.validity.valid) patchLift(i, { reps: event.target.valueAsNumber }); }}
+              onBlur={event => { event.target.value = String(lift.reps); }} />
+          </label>}
+          <button type="button" className="challenge-link" aria-pressed={!!lift.skipped} disabled={lift.done}
+            onClick={() => patchLift(i, { skipped: !lift.skipped })}>{lift.skipped ? t('Undo skip') : t('Skip exercise')}</button>
+        </details>
       </div>)}
-      <p className="challenge-note">{t('Warm up first. Use light weights and practice your form with a qualified coach.')}</p>
-    </> : <div className="challenge-row"><label>
+      <p className="challenge-note">{t('Warm up first. Use light weights and practice your form with a qualified coach.')} {t('Use two 6 kg dumbbells only if comfortable. Lighter weights or bodyweight are fine. Move slowly and rest 60–90 seconds between sets. Stop and skip or swap any painful movement.')}</p>
+    </> : <>
+      {sessionName(day) === 'Recovery' && recovery.map(name => <details className="exercise-info" key={name}>
+        <summary>{t(name)}</summary><ExerciseGuide name={name} />
+      </details>)}
+      <div className="challenge-row"><label>
       <input type="checkbox" checked={!!day.recovered} onChange={event => onChange({ ...day, recovered: event.target.checked })} />
-      <span>{t('Took time to recover')}<small>{t('Rest or enjoy a gentle walk or stretch.')}</small></span>
-    </label></div>}
+      <span>{t('Took time to recover')}{sessionName(day) === 'Recovery' && <small>{t('Rest or enjoy a gentle walk or stretch.')}</small>}</span>
+    </label></div></>}
     <h3>{t('Daily habits')}</h3>
     {habits.map(key => {
       const { icon: Icon, label } = habitLabels[key];
@@ -73,6 +96,7 @@ function History({ days, unit, select }: { days: ChallengeDay[]; unit: Unit; sel
   const max = Math.max(...points.map(point => point.amount));
   const titles = new Map(history.flatMap(item => item.lifts.map(lift => [lift.name, exerciseTitle(lift)] as const)));
   return <section className="challenge-history">
+    <ChallengeJournal />
     <h2>{t('Strength progression')}</h2>
     {points.length ? <>
       <label className="app-field">{t('Exercise')}
@@ -130,7 +154,7 @@ function Controls({ paused, onClose, onToggle, restart, finished, failed }: {
 export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
   const [saved, setSaved] = useState(readSaved);
   const preview = useMemo(() => startChallenge(today), [today]);
-  const challenge = saved ?? preview;
+  const challenge = useMemo(() => saved ? upgradeSchedule(saved, today) : preview, [saved, today, preview]);
   const { days, pausedOn, plan } = challenge;
   const [view, setView] = useState<typeof views[number]>('Day plan');
   const [selected, setSelected] = useState<number | null>(null);
@@ -229,7 +253,7 @@ export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
             const i = offset + n;
             const done = isComplete(item);
             const status = done ? t('Complete') : item.date > (pausedOn ?? today) ? t('Upcoming') : t('Incomplete');
-            const label = [t('Day {day}', { day: i + 1 }), shortDate(item.date), item.lifts.length ? t('Dumbbells') : t('Recovery'), status].join(', ');
+            const label = [t('Day {day}', { day: i + 1 }), shortDate(item.date), t(sessionName(item)), status].join(', ');
             return <button type="button" key={i} aria-label={label} title={label} aria-pressed={index === i}
               aria-current={!pausedOn && item.date === today ? 'date' : undefined} data-complete={done} data-upcoming={item.date > (pausedOn ?? today)}
               onClick={() => select(i)}>
@@ -248,6 +272,7 @@ export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
           {pausedOn ? <p className="challenge-note">{t('Challenge paused')}</p> : day.date > today && <p className="challenge-note">{t('Upcoming')}</p>}
           <DayChecklist key={`${index}-${day.date}-${unit}-${revision}`} day={day} unit={unit} disabled={!saved || !!pausedOn || day.date > today}
             onChange={changed => commit(updateDay(challenge, today, index, changed))} />
+          {saved && !pausedOn && day.date <= today && <ChallengeJournal key={index} day={index + 1} />}
         </>}
       </>}
     </div>

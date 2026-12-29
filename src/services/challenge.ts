@@ -11,6 +11,8 @@ function validDate(date: string) {
 function validLifts(lifts: Lift[]) {
   return Array.isArray(lifts) && lifts.every(lift => lift && typeof lift.name === 'string' && lift.name.trim()
     && Number.isInteger(lift.sets) && lift.sets > 0 && Number.isInteger(lift.reps) && lift.reps > 0
+    && (lift.skipped === undefined || typeof lift.skipped === 'boolean')
+    && (lift.substitute === undefined || typeof lift.substitute === 'string')
     && (lift.done === undefined || typeof lift.done === 'boolean')
     && (lift.weight === undefined || (Number.isFinite(lift.weight?.amount) && lift.weight.amount > 0
       && ['kg', 'lb'].includes(lift.weight.unit))));
