@@ -1,7 +1,9 @@
+import { challengeMessages } from './challengeMessages';
 import { proMessages } from './proMessages';
 import { sharedMealMessages } from './sharedMealMessages';
 // English source messages remain the fallback; each entry is [Palestinian Arabic, Hebrew].
 export const messages: Record<string, readonly [string, string]> = {
+  ...challengeMessages,
   ...proMessages,
   ...sharedMealMessages,
   "Check your saved age": ["راجع عمرك المحفوظ", "בדיקת הגיל השמור"],

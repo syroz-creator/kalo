@@ -1,11 +1,12 @@
 import { t, useLanguage } from './i18n';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { NotebookPen, ChartNoAxesCombined, Camera, BookOpen, Settings2 } from 'lucide-react';
+import { NotebookPen, ChartNoAxesCombined, Camera, BookOpen, Settings2, Trophy } from 'lucide-react';
 import type { LoggedItem, MealScanDraft, MealType, UserProfile, WorkoutItem } from './types';
 import { exportSavedMealCopies, loadPhotoRecipes, loadRecoverableMeals, loadUserProfile, loadWaterLogs, loadWorkouts, savePhotoRecipes, saveUserProfile, saveWaterLogs, saveWorkouts } from './services/storage';
 import { calculateEnergyNeeds } from './utils/calculator';
 import { getTodayKey } from './utils/date';
 import { TodayTab } from './components/TodayTab';
+import { ChallengeTab } from './components/ChallengeTab';
 import { ProgressTab } from './components/ProgressTab';
 import { loadBodyPhotos } from './services/bodyProgress';
 import { RecipesTab } from './components/RecipesTab';
@@ -18,6 +19,7 @@ import { OpeningSplash } from './components/OpeningSplash';
 import { setNativeAppearance } from './services/native';
 import { BarcodeMealModal } from './components/BarcodeMealModal';
 import './app.css';
+import './components/challenge.css';
 import { getUserErrorMessage } from './utils/userFacingError';
 import { GoalCelebration } from './components/GoalCelebration';
 import { crossesDailyTarget } from './utils/goalCelebration';
@@ -28,7 +30,7 @@ import { validWaterMl } from './utils/water';
 import { RepeatMealSheet } from './components/RepeatMealSheet';
 import { watchCalendarDay } from './services/calendarDay';
 
-type ActivePage = 'today' | 'progress' | 'recipes' | 'settings';
+type ActivePage = 'today' | 'progress' | 'challenge' | 'recipes' | 'settings';
 function preference(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 const id = () => crypto.randomUUID();
 
@@ -215,17 +217,18 @@ export default function App() {
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `kalo-${getTodayKey()}.json`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const tabs = [{ key: 'today', label: 'Today', icon: NotebookPen }, { key: 'progress', label: 'Progress', icon: ChartNoAxesCombined }, { key: 'recipes', label: 'Recipes', icon: BookOpen }, { key: 'settings', label: 'Settings', icon: Settings2 }] as const;
+  const tabs = [{ key: 'today', label: 'Today', icon: NotebookPen }, { key: 'progress', label: 'Progress', icon: ChartNoAxesCombined }, { key: 'challenge', label: '100 Day Challenge', icon: Trophy }, { key: 'recipes', label: 'Recipes', icon: BookOpen }, { key: 'settings', label: 'Settings', icon: Settings2 }] as const;
   const dialogOpen = !!manualMeal || !!editingItem || !!barcodeMeal || isAiSnapModalOpen || isOnboardingOpen || repeatOpen;
   return <div className="app-root" onPointerDownCapture={unlockSound} onPointerUpCapture={unlockSound} onClickCapture={unlockSound} onKeyDownCapture={unlockSound}><div className="kalo-shell" data-theme={theme}>
     <div className="app-surface" inert={opening || dialogOpen}>
       <main className="app-main">
         {activePage === 'today' && <TodayTab selectedDate={selectedDate} onSelectDate={setSelectedDate} loggedItems={loggedItems} energyNeeds={energyNeeds} waterMl={waterLogs[selectedDate] ?? 0} onUpdateWaterMl={amount => { updateWater(amount); }} onOpenLogModal={meal => { setManualMode('manual'); setManualMeal(meal); }} onEditItem={setEditingItem} onRepeatItem={repeatMeal} onDeleteItem={deleteMeal} onOpenRepeat={() => setRepeatOpen(true)} />}
         {activePage === 'progress' && <ProgressTab selectedDate={selectedDate} loggedItems={loggedItems} workouts={workouts} targetCalories={energyNeeds.tdee} onAddWorkout={workout => { setWorkouts(items => [{ ...workout, id: id(), createdAt: Date.now() }, ...items]); showToast('Workout logged'); }} onDeleteWorkout={itemId => setWorkouts(items => items.filter(item => item.id !== itemId))} />}
+        {activePage === 'challenge' && <ChallengeTab today={currentDay} unit={userProfile.unitSystem === 'imperial' ? 'lb' : 'kg'} />}
         {activePage === 'recipes' && <RecipesTab recipes={recipes} onLogRecipeAsMeal={logRecipe} onRemoveRecipe={foodId => updateRecipes(items => items.filter(item => item.foodId !== foodId))} onOpenCamera={openCamera} />}
         {activePage === 'settings' && <SettingsTab profile={userProfile} onSaveProfile={setUserProfile} onOpenOnboarding={() => setIsOnboardingOpen(true)} onClearAllData={() => { if (setLoggedItems(() => [])) { setWorkouts([]); showToast('History cleared'); } }} theme={theme} onThemeChange={setTheme} reminders={reminders} onRemindersChange={setReminders} sounds={sounds} onSoundsChange={setSounds} onExport={exportData} onRestored={data => { setUserProfile(data.profile); setWorkouts(data.workouts); setWaterLogs(data.water); setRecipes(data.recipes); setStorageError(''); window.dispatchEvent(new Event('kalo-data-restored')); }} recoverableMeals={loadRecoverableMeals(loggedItems)} onRecoverMeal={item => { const saved = setLoggedItems(items => items.some(meal => meal.id === item.id) ? items : [item, ...items]); if (saved) showToast('Meal restored to its original day'); return saved; }} />}
       </main>
-      <nav className="app-nav" aria-label={t("Main navigation")}>{tabs.map((tab, index) => <React.Fragment key={tab.key}>{index === 2 && <button type="button" className="center-camera" title={t("Photograph a meal")} aria-label={t("Take picture of meal")} onClick={openCamera}><Camera size={28} /></button>}<button type="button" aria-current={activePage === tab.key ? 'page' : undefined} onClick={() => setActivePage(tab.key)}><tab.icon size={24} strokeWidth={1.6} /><span>{t(String(tab.label))}</span></button></React.Fragment>)}</nav>
+      <nav className="app-nav" aria-label={t("Main navigation")}>{tabs.map((tab, index) => <React.Fragment key={tab.key}>{index === 2 && <button type="button" className="center-camera" title={t("Photograph a meal")} aria-label={t("Take picture of meal")} onClick={openCamera}><Camera size={28} /></button>}<button type="button" aria-label={t(tab.label)} aria-current={activePage === tab.key ? 'page' : undefined} onClick={() => setActivePage(tab.key)}><tab.icon size={24} strokeWidth={1.6} /><span>{tab.key === 'challenge' ? t('100 Days') : t(tab.label)}</span></button></React.Fragment>)}</nav>
     </div>
     {toast && <div className="app-toast" role="status"><span>{t(String(toast.message))}</span>{toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>{t("Undo")}</button>}</div>}
     {storageError && <div className="storage-alert" role="alert"><p>{t(String(storageError))}</p><button type="button" onClick={exportData}>{t("Export data")}</button></div>}

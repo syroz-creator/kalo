@@ -1,0 +1,259 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Droplets, Dumbbell, Ellipsis, Leaf, Moon, Pause, Pencil, Play, RotateCcw, Trophy, Utensils, X } from 'lucide-react';
+import { getLocale, t } from '../i18n';
+import { challengeKey, loadChallenge, saveChallenge } from '../services/challenge';
+import { changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
+  strengthHistory, updateDay, workoutHistory, type Challenge, type ChallengeDay, type Unit } from '../utils/challenge';
+import { parseDateKey } from '../utils/date';
+import { useDialogFocus } from '../utils/useDialogFocus';
+import { ChallengePlan, exerciseTitle } from './ChallengePlan';
+
+const views = ['Day plan', 'Calendar', 'History'] as const;
+const habitLabels = {
+  meals: { icon: Utensils, label: 'Ate regular meals' },
+  water: { icon: Droplets, label: 'Drank water throughout the day' },
+  sleep: { icon: Moon, label: 'Got enough sleep' },
+};
+function shortDate(key: string) {
+  return parseDateKey(key).toLocaleDateString(getLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function readSaved() {
+  try { return loadChallenge(); } catch { return undefined; }
+}
+
+type DayProps = { day: ChallengeDay; disabled: boolean; unit: Unit; onChange: (day: ChallengeDay) => void };
+
+function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
+  const training = !!day.lifts.length;
+  function patchLift(index: number, patch: Partial<ChallengeDay['lifts'][number]>) {
+    onChange({ ...day, lifts: day.lifts.map((lift, i) => index === i ? { ...lift, ...patch } : lift) });
+  }
+
+  return <fieldset disabled={disabled} className="challenge-checklist">
+    <div className="challenge-line">
+      <h3>{training ? <Dumbbell size={18} /> : <Leaf size={18} />}{training ? t('Dumbbells') : t('Rest & recovery')}</h3>
+      {training && <small>{t('Weight ({unit}), optional', { unit: t(unit) })}</small>}
+    </div>
+    {training ? <>
+      {day.lifts.map((lift, i) => <div key={i} className="challenge-row">
+        <label>
+          <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked })} />
+          <span><bdi>{exerciseTitle(lift)}</bdi><small>{t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.reps })}</small></span>
+        </label>
+        <input type="number" inputMode="decimal" min="0" step="any" placeholder="—"
+          aria-label={t('{name} weight ({unit})', { name: exerciseTitle(lift), unit: t(unit) })}
+          defaultValue={displayWeight(lift, unit) ?? ''} onChange={event => {
+            const amount = event.target.valueAsNumber;
+            patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
+          }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
+      </div>)}
+      <p className="challenge-note">{t('Warm up first. Use light weights and practice your form with a qualified coach.')}</p>
+    </> : <div className="challenge-row"><label>
+      <input type="checkbox" checked={!!day.recovered} onChange={event => onChange({ ...day, recovered: event.target.checked })} />
+      <span>{t('Took time to recover')}<small>{t('Rest or enjoy a gentle walk or stretch.')}</small></span>
+    </label></div>}
+    <h3>{t('Daily habits')}</h3>
+    {habits.map(key => {
+      const { icon: Icon, label } = habitLabels[key];
+      return <div key={key} className="challenge-row"><label>
+        <Icon className={`challenge-${key}`} size={18} /><span>{t(label)}</span>
+        <input type="checkbox" checked={!!day[key]} onChange={event => onChange({ ...day, [key]: event.target.checked })} />
+      </label></div>;
+    })}
+    <p className="challenge-note" role="status">{isComplete(day) ? t('Day complete') : t('Check all items to complete this day.')}</p>
+  </fieldset>;
+}
+
+function History({ days, unit, select }: { days: ChallengeDay[]; unit: Unit; select: (i: number) => void }) {
+  const history = workoutHistory(days);
+  const series = strengthHistory(days, unit);
+  const [selected, setSelected] = useState('');
+  const name = series.has(selected) ? selected : Array.from(series.keys())[0];
+  const points = series.get(name) ?? [];
+  const max = Math.max(...points.map(point => point.amount));
+  const titles = new Map(history.flatMap(item => item.lifts.map(lift => [lift.name, exerciseTitle(lift)] as const)));
+  return <section className="challenge-history">
+    <h2>{t('Strength progression')}</h2>
+    {points.length ? <>
+      <label className="app-field">{t('Exercise')}
+        <select value={name} onChange={event => setSelected(event.target.value)}>
+          {Array.from(series.keys(), key => <option key={key} value={key}>{titles.get(key)}</option>)}
+        </select>
+      </label>
+      <div className="calorie-trend__chart">
+        {points.map((point, i) => <div className={i === points.length - 1 ? 'is-selected' : ''} key={i}>
+          <small>{shortDate(point.date)}<br />{point.sets} × {point.reps}</small>
+          <div className="calorie-trend__track"><span style={{ width: `${100 * point.amount / max}%` }} /></div>
+          <strong>{point.amount} {t(unit)}</strong>
+        </div>)}
+      </div>
+    </> : <p className="challenge-note">{t('Enter a weight and check off an exercise to track it here.')}</p>}
+    <h2>{t('Workout history')}</h2>
+    {!history.length && <p className="challenge-note">{t('No workouts logged yet')}</p>}
+    {history.map(entry => <button className="workout-row" type="button" key={entry.date} onClick={() => select(entry.index)}>
+      <Dumbbell size={20} /><span className="workout-row__copy">
+        <strong>{t('Day {day}', { day: entry.index + 1 })} · {shortDate(entry.date)}</strong>
+        {entry.lifts.map((lift, i) => <small key={i}><bdi>{exerciseTitle(lift)}</bdi> · {lift.sets} × {lift.reps}
+          {lift.weight && <> · {displayWeight(lift, unit)} {t(unit)}</>}</small>)}
+      </span><ChevronRight size={17} />
+    </button>)}
+  </section>;
+}
+
+function Controls({ paused, onClose, onToggle, restart, finished, failed }: {
+  paused: boolean; onClose: () => void; onToggle: () => void; restart: () => void; finished: boolean; failed: boolean;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const ref = useDialogFocus<HTMLDivElement>(true, onClose);
+  return <div className="workout-overlay" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="workout-dialog" role="dialog" aria-modal="true" aria-labelledby="challenge-options" ref={ref}>
+      <header><h2 id="challenge-options">{confirm ? t('Restart challenge?') : t('Challenge options')}</h2>
+        <button type="button" className="icon-command" aria-label={t('Close')} onClick={onClose}><X size={21} /></button>
+      </header>
+      {confirm ? <>
+        <p className="challenge-note">{t('This clears challenge checklists and strength history. Your weekly plan and other Kalo data stay saved.')}</p>
+        <button className="primary-command" type="button" onClick={restart}>{t('Restart challenge')}</button>
+        <button className="challenge-link" type="button" onClick={onClose}>{t('Cancel')}</button>
+      </> : <>
+        {!finished && <button type="button" className="settings-row" onClick={onToggle}>
+          {paused ? <Play size={20} /> : <Pause size={20} />}{paused ? t('Resume challenge') : t('Pause challenge')}
+        </button>}
+        <button type="button" className="settings-row" onClick={() => setConfirm(true)}>
+          <RotateCcw size={20} />{t('Restart challenge')}
+        </button>
+      </>}
+      {failed && <p role="alert">{t('Could not save. Check device storage and try again.')}</p>}
+    </div>
+  </div>;
+}
+
+export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
+  const [saved, setSaved] = useState(readSaved);
+  const preview = useMemo(() => startChallenge(today), [today]);
+  const challenge = saved ?? preview;
+  const { days, pausedOn, plan } = challenge;
+  const [view, setView] = useState<typeof views[number]>('Day plan');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<'options' | 'plan' | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const current = currentIndex(challenge, today);
+  const index = selected ?? current;
+  const day = days[index];
+  const completed = days.filter(isComplete).length;
+  const week = Math.floor(index / 7);
+  const full = view === 'Calendar';
+  const offset = full ? 0 : week * 7;
+
+  useEffect(() => {
+    const reload = (event: StorageEvent) => {
+      if (event.key && event.key !== challengeKey) return;
+      setSaved(readSaved());
+      setRevision(n => n + 1);
+      setDialog(null);
+      setFailed(false);
+    };
+    window.addEventListener('storage', reload);
+    return () => window.removeEventListener('storage', reload);
+  }, []);
+
+  function select(i: number) {
+    setSelected(i === current ? null : i);
+    setView('Day plan');
+  }
+  function commit(next: Challenge) {
+    if (saved === undefined) return false;
+    try {
+      saveChallenge(saved, next);
+      setSaved(next);
+      setFailed(false);
+      setDialog(null);
+      return true;
+    } catch {
+      setFailed(true);
+      setRevision(n => n + 1);
+      return false;
+    }
+  }
+  function begin() {
+    if (commit(saved ? startChallenge(today, plan) : preview)) {
+      setSelected(null);
+      setView('Day plan');
+      setRevision(n => n + 1);
+    }
+  }
+  function togglePause() {
+    if (commit(pausedOn ? resumeChallenge(challenge, today) : { ...challenge, pausedOn: today })) {
+      setSelected(null);
+      setView('Day plan');
+    }
+  }
+  return <>
+    <div className="app-scroll challenge-page" inert={!!dialog}>
+      <header className="progress-heading"><h1>{t('100 Day Challenge')}</h1>
+        {saved && <button type="button" className="icon-command" aria-label={t('Challenge options')} onClick={() => setDialog('options')}><Ellipsis /></button>}
+      </header>
+      <div className="challenge-line challenge-count">
+        <span><strong>{completed}</strong> {t('of 100 days complete')}</span><Trophy size={26} />
+      </div>
+      <div className="journal-energy" role="progressbar" aria-label={t('Completed days')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={completed}>
+        <span style={{ width: `${completed}%` }} />
+      </div>
+      {saved === undefined ? <p role="alert">{t('Unable to open your saved challenge. Your data has not been replaced.')}</p>
+        : !saved ? <button type="button" className="primary-command" onClick={begin}><Play size={17} />{t('Start challenge')}</button>
+        : pausedOn ? <button type="button" className="primary-command" onClick={togglePause}><Play size={17} />{t('Resume challenge')}</button>
+        : completed === 100 && <p role="status">{t('Challenge complete')}</p>}
+      {failed && !dialog && <p role="alert">{t('Could not save. Check device storage and try again.')}</p>}
+      <fieldset className="meal-segments"><legend className="sr-only">{t('100 Day Challenge')}</legend><div>
+        {views.map(item => <button type="button" key={item} aria-pressed={item === view}
+          className={item === view ? 'is-selected' : ''} onClick={() => setView(item)}>{t(item)}</button>)}
+      </div></fieldset>
+      {view === 'History' ? <History days={days} select={select} unit={unit} /> : <>
+        <div className="challenge-line">
+          <h2>{full ? t('All 100 days') : t('Week {week}', { week: week + 1 })}</h2>
+          <div className="challenge-actions">
+            {(full || index !== current) && <button className="challenge-link" type="button" onClick={() => select(current)}>
+              {days[current].date === today ? t('Today') : t('Day {day}', { day: current + 1 })}
+            </button>}
+            {!full && <>
+              <button type="button" className="icon-command" aria-label={t('Previous week')} disabled={!week} onClick={() => select(offset - 7)}><ChevronLeft size={18} /></button>
+              <button type="button" className="icon-command" aria-label={t('Next week')} disabled={offset + 7 >= 100} onClick={() => select(offset + 7)}><ChevronRight size={18} /></button>
+            </>}
+          </div>
+        </div>
+        {full && <div className="challenge-legend">
+          <span><Check size={14} />{t('Complete')}</span><span><Dumbbell size={14} />{t('Dumbbells')}</span><span><Leaf size={14} />{t('Recovery')}</span>
+        </div>}
+        <div className={`challenge-grid${full ? ' challenge-grid--full' : ''}`}>
+          {days.slice(offset, full ? 100 : offset + 7).map((item, n) => {
+            const i = offset + n;
+            const done = isComplete(item);
+            const status = done ? t('Complete') : item.date > (pausedOn ?? today) ? t('Upcoming') : t('Incomplete');
+            const label = [t('Day {day}', { day: i + 1 }), shortDate(item.date), item.lifts.length ? t('Dumbbells') : t('Recovery'), status].join(', ');
+            return <button type="button" key={i} aria-label={label} title={label} aria-pressed={index === i}
+              aria-current={!pausedOn && item.date === today ? 'date' : undefined} data-complete={done} data-upcoming={item.date > (pausedOn ?? today)}
+              onClick={() => select(i)}>
+              {!full && <small>{parseDateKey(item.date).toLocaleDateString(getLocale(), { weekday: 'short' })}</small>}
+              {i + 1}
+              {done ? <Check size={15} /> : item.lifts.length ? <Dumbbell size={15} /> : <Leaf size={15} />}
+            </button>;
+          })}
+        </div>
+        {!full && <>
+          <div className="challenge-line">
+            <h2>{t('Day {day}', { day: index + 1 })} <small>· {shortDate(day.date)}</small></h2>
+            {saved && !pausedOn && <button type="button" className="challenge-link" onClick={() => setDialog('plan')}>
+              <Pencil size={14} />{t('Weekly plan')}</button>}
+          </div>
+          {pausedOn ? <p className="challenge-note">{t('Challenge paused')}</p> : day.date > today && <p className="challenge-note">{t('Upcoming')}</p>}
+          <DayChecklist key={`${index}-${day.date}-${unit}-${revision}`} day={day} unit={unit} disabled={!saved || !!pausedOn || day.date > today}
+            onChange={changed => commit(updateDay(challenge, today, index, changed))} />
+        </>}
+      </>}
+    </div>
+    {dialog === 'options' && <Controls paused={!!pausedOn} finished={(!pausedOn && days[99].date < today) || completed === 100}
+      onClose={() => setDialog(null)} onToggle={togglePause} restart={begin} failed={failed} />}
+    {dialog === 'plan' && <ChallengePlan plan={plan} weekday={parseDateKey(day.date).getDay()} failed={failed}
+      onClose={() => setDialog(null)} onSave={next => commit(changePlan(challenge, today, next))} />}
+  </>;
+}
