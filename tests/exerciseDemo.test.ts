@@ -3,7 +3,7 @@ import test from 'node:test';
 import { demoMatches, exerciseDemo } from '../src/services/exerciseDemo';
 import { recovery, weeklyPlan } from '../src/utils/challenge';
 
-test('every scheduled movement has a reviewed match or an explicit text-only fallback', () => {
+test('every scheduled movement has a reviewed online match or uses the local guide only', () => {
   const names = [...weeklyPlan.flat().map(exercise => exercise.name), ...recovery];
   assert.deepEqual(new Set(demoMatches.keys()), new Set(names));
   assert.deepEqual(names.filter(name => !demoMatches.get(name)).sort(), ['Dumbbell floor press', 'Planks', 'Walking']);

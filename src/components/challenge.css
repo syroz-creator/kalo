@@ -117,3 +117,8 @@
 .challenge-journal article p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .challenge-journal img { margin-block: 10px; max-height: 360px; object-fit: contain; }
 .challenge-journal fieldset { min-width: 0; }
+.local-exercise { position: relative; border-radius: 12px; background: radial-gradient(ellipse at 50% 70%, #27374b, #121923); }
+.local-exercise canvas { display: block; width: 100%; height: auto; max-height: 200px; object-fit: contain; }
+.local-exercise button { position: absolute; right: 3px; top: 3px; width: 40px; height: 40px; display: grid; place-items: center; color: white; }
+.guide-source { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.guide-source button, .guide-source a { color: var(--gold); text-decoration: underline; padding-block: 8px; }

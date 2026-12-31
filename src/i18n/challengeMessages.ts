@@ -1,4 +1,8 @@
 export const challengeMessages: Record<string, readonly [string, string]> = {
+  'Play animation': ['شغّل الحركة', 'הפעלת ההדגמה'],
+  'Pause animation': ['إيقاف مؤقت', 'השהיית ההדגמה'],
+  'Online demo': ['عرض عبر الإنترنت', 'הדגמה מקוונת'],
+  'Local guide': ['الدليل المحلي', 'הדגמה מקומית'],
   '100 Day Challenge': ['تحدّي الـ 100 يوم', 'אתגר 100 ימים'],
   '100 Days': ['100 يوم', '100 ימים'],
   'of 100 days complete': ['من 100 يوم مكتمل', 'מתוך 100 ימים הושלמו'],

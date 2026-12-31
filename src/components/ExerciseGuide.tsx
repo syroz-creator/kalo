@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { getLanguage, t } from '../i18n';
-import { exerciseDemo } from '../services/exerciseDemo';
+import { LocalExercise } from './LocalExercise';
+import { demoMatches, exerciseDemo } from '../services/exerciseDemo';
 
 type Guide = [en: string, ar: string, he: string];
 const guides = new Map<string, Guide>(Object.entries({
   'Dumbbell floor press': [
-    'Lie on your back, knees bent. Press above your chest and lower until your upper arms gently touch the floor.',
-    'استلقِ على ظهرك واثنِ ركبك. ارفع فوق صدرك ونزّل بهدوء لحد ما يلمس أعلى ذراعيك الأرض.',
-    'שוכבים על הגב בברכיים כפופות. לוחצים מעלה מעל החזה ומורידים בעדינות עד שהזרועות נוגעות ברצפה.'],
+    'Practice empty-handed first. Lie on your back, knees bent and feet flat. Keep elbows 30–45° from your sides, wrists straight above elbows. Press both hands up over your chest. Slowly lower until your upper arms gently touch the floor. Pause without bouncing. Stop if it hurts.',
+    'جرّب أولاً بدون أوزان. استلقِ على ظهرك مع ثني الركبتين والقدمين على الأرض. أبعد المرفقين عن جسمك بزاوية 30–45° وخلي الرسغين مستقيمين فوق المرفقين. ادفع إيديك فوق صدرك ثم نزّل ببطء حتى يلمس أعلى ذراعيك الأرض برفق. توقّف لحظة بدون ارتداد. توقّف إذا شعرت بألم.',
+    'מתרגלים קודם בלי משקולות. שוכבים על הגב בברכיים כפופות וכפות רגליים על הרצפה. המרפקים בזווית 30–45° מהגוף ושורשי כפות הידיים ישרים מעל המרפקים. לוחצים מעלה מעל החזה ומורידים לאט עד שהזרועות נוגעות בעדינות ברצפה. עוצרים לרגע בלי להקפיץ. אם כואב מפסיקים.'],
   'Push-ups': [
     'Keep your trunk straight, lower your chest and press back up. Try a wall for less resistance.',
     'خلّي جسمك مستقيم، نزّل صدرك وادفع لفوق. جرّب على الحيط لتخفيف المقاومة.',
@@ -75,12 +76,24 @@ const guides = new Map<string, Guide>(Object.entries({
 } satisfies Record<string, Guide>));
 
 function Demo({ name }: { name: string }) {
+  const [online, setOnline] = useState(false);
+  const fallback = () => setOnline(false);
+  return <>
+    {online ? <OnlineDemo name={name} fallback={fallback} /> : <LocalExercise name={name} />}
+    {demoMatches.get(name) && <small className="guide-source">
+      <button type="button" onClick={() => setOnline(!online)}>{t(online ? 'Local guide' : 'Online demo')}</button>
+      <a href="https://ascendapi.com" target="_blank" rel="noopener noreferrer">{t('ExerciseDB by AscendAPI')}</a>
+    </small>}
+  </>;
+}
+
+function OnlineDemo({ name, fallback }: { name: string; fallback: () => void }) {
   const [src, setSrc] = useState<string>();
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const timeout = window.setTimeout(() => setState(current => current === 'loading' ? 'unavailable' : current), 20000);
+    const timeout = window.setTimeout(() => setState(current => current === 'loading' ? 'unavailable' : current), 6000);
     exerciseDemo(name, signal).then(url => {
       if (signal.aborted) return;
       if (url) setSrc(url);
@@ -89,17 +102,15 @@ function Demo({ name }: { name: string }) {
     return () => { controller.abort(); window.clearTimeout(timeout); };
   }, [name]);
 
+  useEffect(() => { if (state === 'unavailable') fallback(); }, [state, fallback]);
   return <>
     <div className="exercise-demo" aria-busy={state === 'loading'}>
       {state !== 'ready' && <span role="status">{state === 'loading' ? t('Loading animation…') : t('Animation unavailable')}</span>}
       {src && state !== 'unavailable' && <img src={src} alt={t(name)} hidden={state !== 'ready'} referrerPolicy="no-referrer"
         onLoad={() => setState('ready')} onError={() => setState('unavailable')} />}
     </div>
-    {state === 'ready' && <small>
-      {name === 'Single-arm dumbbell rows' && t('Bench support shown. ')}
-      {name === 'Calf raises' && t('Step shown. ')}
-      <a href="https://ascendapi.com" target="_blank" rel="noopener noreferrer">{t('ExerciseDB by AscendAPI')}</a>
-    </small>}
+    {state === 'ready' && name === 'Single-arm dumbbell rows' && <small>{t('Bench support shown. ')}</small>}
+    {state === 'ready' && name === 'Calf raises' && <small>{t('Step shown. ')}</small>}
   </>;
 }
 
