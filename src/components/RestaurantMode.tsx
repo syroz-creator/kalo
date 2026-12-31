@@ -1,3 +1,4 @@
+import { withCalories } from '../data/restaurantCalories';
 import { apiUrl } from '../services/serverConnection';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Search, Utensils, X } from 'lucide-react';
@@ -46,8 +47,10 @@ function Details({ item, id }: { item: MenuItem; id: Restaurant }) {
     {nutrition ? <>
       <dl>{([['calories','Calories','kcal'], ['protein','Protein','g'], ['carbs','Carbs','g'], ['fat','Fat','g'],
         ['grams','Serving weight','g'], ['sugars','Sugars','g'], ['sodium','Sodium','mg']] as const).map(([key,label,unit]) =>
-        <div key={key}><dt>{t(label)}</dt><dd>{nutrition[key] === undefined ? unavailable : nutrition[key] + ' ' + t(unit)}</dd></div>)}</dl>
-      <p>{t('Source: McDonald’s Israel calculator, December 2026.')}</p>
+        <div key={key}><dt>{t(label)}</dt><dd>{nutrition[key] === undefined ? unavailable : (item.estimated && key === 'calories' ? '≈ ' : '') + nutrition[key] + ' ' + t(unit)}</dd></div>)}</dl>
+      {item.estimated ? <p>{t('Estimated calories. Portions and recipes vary.')} {t(item.calorieBasis!)}</p>
+        : id === 'kfc' ? <p>{t('KFC Israel · 2025')}</p>
+        : id === 'mcdonalds' && <p>{t('Source: McDonald’s Israel calculator, December 2026.')}</p>}
     </> : <p>{t('Unavailable. Missing values are excluded from diary totals.')}</p>}
     <h2>{t('Allergens')}</h2>
     <div>
@@ -95,7 +98,7 @@ export function RestaurantMode({ date, onClose, onLog }: Props) {
   }, [id, retry]);
   useEffect(() => { if (scroll.current) scroll.current.scrollTop = selected ? 0 : position.current; }, [selected, id]);
 
-  const items = menu?.items ?? [];
+  const items = menu ? withCalories(menu.restaurant, menu.items) : [];
   const categories = [...new Set(items.map(item => item.category))];
   const results = searchMenu(items, query, filter);
   async function log() {
@@ -107,7 +110,7 @@ export function RestaurantMode({ date, onClose, onLog }: Props) {
     try {
       const ok = await onLog({
         date, meal, source: 'custom', quantity: 1, unit: 'serving', brand,
-        name: brand + ' · ' + localized(selected.name, lang) + ' · ' + t(selected.category),
+        name: brand + ' · ' + localized(selected.name, lang) + ' · ' + t(selected.category) + (selected.estimated ? ' · ≈ ' + t(selected.calorieBasis!) : ''),
         foodId: 'restaurant-' + id + '-' + selected.id,
         // Existing diary arithmetic and backup format require numeric contributions.
         // Missing fields contribute nothing and are marked unknown throughout the diary.
@@ -154,7 +157,7 @@ export function RestaurantMode({ date, onClose, onLog }: Props) {
                 }}>
                   <Photo src={item.image} />
                   <span><strong dir="auto">{localized(item.name,lang)}</strong><small>{money(item.price)}
-                    {item.nutrition?.calories !== undefined && <> · {item.nutrition.calories} {t('kcal')}</>}</small></span>
+                    {item.nutrition?.calories !== undefined && <> · {item.estimated && '≈ '}{item.nutrition.calories} {t('kcal')}{item.calorieBasis?.startsWith('Per ') && ' · ' + t(item.calorieBasis)}</>}</small></span>
                   <ChevronRight size={16} />
                 </button>)}
               </section>;

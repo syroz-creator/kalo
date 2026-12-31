@@ -49,3 +49,36 @@ test('menu refreshes coalesce, expire and retain the last good data during outag
   assert.equal(await load('kfc'), first);
   assert.equal(calls, 2);
 });
+
+import { withCalories } from '../src/data/restaurantCalories';
+import { readFileSync } from 'node:fs';
+import type { Restaurant, MenuItem } from '../src/data/restaurants';
+
+test('each saved menu entry has a calorie value and estimates retain their basis', () => {
+  for (const id of ['burgerking','mcdonalds','kfc'] as Restaurant[]) {
+    const items: MenuItem[] = JSON.parse(readFileSync('public/restaurants/'+id+'.json','utf8')).items;
+    const enriched = withCalories(id,items);
+    enriched.forEach((item,index) => {
+      const calories = item.nutrition?.calories;
+      assert.ok(typeof calories === 'number' && Number.isFinite(calories) && calories >= 0, item.id);
+      if (items[index].nutrition) assert.deepEqual(item, items[index]);
+      if (item.estimated) {
+        assert.ok(item.calorieBasis);
+        assert.equal(item.nutrition?.protein,undefined);
+      }
+    });
+    const get = (name:string) => enriched.find(item=>item.name.en===name)!;
+    if (id === 'burgerking') {
+      assert.equal(get('Whopper').estimated,true);
+      assert.equal(get('Bucket Nuggets').calorieBasis,'Per nugget');
+      assert.equal(get('Cup Coca-Cola Zero Large').nutrition?.calories,0);
+    }
+    if (id === 'kfc') {
+      assert.equal(get('Classic Burger').nutrition?.calories,509);
+      assert.equal(get('Classic Burger Large Meal').estimated,true);
+      assert.equal(get('Mix Bucket XXL').calorieBasis,'Per 100 g');
+    }
+    if (id === 'mcdonalds') assert.deepEqual(enriched.filter(i=>i.name.en==='Big Mac').map(i=>i.nutrition?.calories),[900,434,900]);
+    assert.equal(withCalories(id,[{id:'unknown',category:'Meals',name:{en:'New seasonal special'}}])[0].nutrition,undefined);
+  }
+});

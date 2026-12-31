@@ -21,6 +21,8 @@ export const restaurants = {
 export type Restaurant = keyof typeof restaurants;
 export type LocalText = Partial<Record<Language, string>>;
 export type MenuItem = {
+  estimated?: boolean;
+  calorieBasis?: string;
   id: string;
   name: LocalText;
   description?: LocalText;

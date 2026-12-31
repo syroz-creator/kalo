@@ -1,4 +1,13 @@
 export const restaurantMessages: Record<string, readonly [string, string]> = {
+  'Estimated calories. Portions and recipes vary.': ['سعرات تقديرية. تختلف الحصص والوصفات.', 'הערכה קלורית. גודל המנות והמתכונים משתנים.'],
+  'KFC Israel · 2025': ['كنتاكي إسرائيل · 2025', 'KFC ישראל · 2025'],
+  'Estimated serving': ['حصة تقديرية', 'מנה משוערת'],
+  'Includes one side and a regular soda': ['يشمل إضافة واحدة ومشروبًا غازيًا محلى', 'כולל תוספת אחת ומשקה מוגז ממותק'],
+  'Includes a small cola': ['يشمل كولا صغيرة', 'כולל קולה קטנה'],
+  'Per nugget': ['لكل قطعة ناغتس', 'ליחידת נאגטס'],
+  'Per 100 g': ['لكل 100 غرام', 'לכל 100 גרם'],
+  'XL fries, cola and 5 nuggets': ['بطاطا وكولا بحجم XL و5 قطع ناغتس', 'צ׳יפס וקולה XL ו־5 נאגטס'],
+  'Two XL meals with 5 nuggets each': ['وجبتان XL مع 5 قطع ناغتس لكل وجبة', 'שתי ארוחות XL עם 5 נאגטס בכל אחת'],
   'Restaurant Mode': ['وضع المطاعم', 'מצב מסעדות'],
   'Restaurants': ['مطاعم', 'מסעדות'],
   'Choose an Israeli menu': ['اختار من قوائم المطاعم في إسرائيل', 'בחירת תפריט בישראל'],
