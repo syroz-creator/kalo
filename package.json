@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --packages=external --format=esm --outfile=server.js",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --packages=external --format=esm --outfile=server.js && node --import tsx scripts/staticMenus.ts",
     "ios:sync": "vite build && cap sync ios",
     "ios:open": "cap open ios",
     "start": "NODE_ENV=production node server.js",

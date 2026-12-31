@@ -8,7 +8,7 @@ function valid(menu: RestaurantMenu, id: Restaurant) {
   return menu?.restaurant === id && Number.isFinite(menu.updated) && menu.updated > 0 &&
     Array.isArray(menu.items) && menu.items.length > 0 && menu.items.every(item =>
       typeof item?.id === 'string' && typeof item.category === 'string' &&
-      typeof item.name?.he === 'string' && (!item.image || item.image.startsWith('https://')));
+      typeof item.name?.he === 'string' && (!item.image || item.image.startsWith('https://') || /^\/restaurants\/photos\/[a-f0-9]{24}\.png$/.test(item.image)));
 }
 
 export function cachedMenu(id: Restaurant): RestaurantMenu | null {
@@ -23,12 +23,16 @@ export async function loadMenu(id: Restaurant, signal: AbortSignal) {
   if (cached && Date.now() >= cached.updated && Date.now() - cached.updated < menuTTL) return cached;
   try {
     const menu = await withRequestDeadline(async requestSignal => {
-      const response = await fetch(apiUrl('/api/restaurants/' + id), { signal: requestSignal });
+      let response = await fetch(apiUrl('/api/restaurants/' + id), { signal: requestSignal }).catch(() => null);
+      if (!response?.ok || !response.headers.get('content-type')?.includes('application/json')) {
+        response = await fetch('/restaurants/' + id + '.json', { signal: requestSignal });
+      }
       if (!response.ok) throw new Error('Menu unavailable');
       const menu: RestaurantMenu = await response.json();
       if (!valid(menu, id)) throw new Error('Invalid menu');
       return menu;
     }, 22000, signal);
+    if (cached && cached.updated > menu.updated) return cached;
     try { localStorage.setItem(cacheKey(id), JSON.stringify(menu)); } catch { /* Browsing still works without storage. */ }
     return menu;
   } catch (error) {
