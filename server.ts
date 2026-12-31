@@ -1,3 +1,4 @@
+import { restaurantRouter } from './server/restaurants';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
@@ -18,6 +19,7 @@ export function createApp(options: { contact?: ContactOptions; meals?: SharedMea
   // rather than arbitrary forwarded addresses supplied by callers.
   if (process.env.RENDER === 'true') app.set('trust proxy', 1);
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  app.use('/api/restaurants', restaurantRouter());
   app.use('/api/contact', createContactRouter(options.contact));
   app.use('/api/meals/analyze', createSharedMealRouter(options.meals));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));

@@ -16,6 +16,7 @@ interface TodayTabProps {
   onEditItem: (item: LoggedItem) => void;
   onRepeatItem: (item: LoggedItem) => void;
   onDeleteItem: (id: string) => boolean;
+  onRestaurants?: () => void;
   onOpenRepeat?: () => void;
 }
 
@@ -61,6 +62,7 @@ export function TodayTab(props: TodayTabProps) {
       <dl className="journal-macros">{macros.map(macro => <div key={macro.label} style={{ '--macro-color': macro.color } as React.CSSProperties}>
         <dt><i />{t(macro.label)}</dt><dd><span className="journal-macros__track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, macro.value / Math.max(1, macro.target) * 100))}%` }} /></span><span className="journal-macros__amount" dir="ltr"><strong>{Math.round(macro.value)}</strong><small> / {macro.target} {t('g')}</small></span></dd>
       </div>)}</dl>
+      {items.some(item => item.missingNutrition?.length) && <p className="settings-note">{t('Totals exclude unavailable nutrition values.')}</p>}
     </section>
 
     <section className="journal-water" aria-label={t('Water')}>
@@ -71,13 +73,13 @@ export function TodayTab(props: TodayTabProps) {
     </section>
 
     <section className="journal-food">
-      <header><h2>{t('Food log')}</h2>{loggedItems.length > 0 && props.onOpenRepeat && <button type="button" className="journal-repeat" onClick={props.onOpenRepeat}><Repeat2 size={17} />{t('Log again')}</button>}</header>
+      <header><h2>{t('Food log')}</h2>{props.onRestaurants && <button type="button" className="journal-repeat" aria-label={t('Restaurant Mode')} onClick={props.onRestaurants}><Utensils size={16} />{t('Restaurants')}</button>}{loggedItems.length > 0 && props.onOpenRepeat && <button type="button" className="journal-repeat" onClick={props.onOpenRepeat}><Repeat2 size={17} />{t('Log again')}</button>}</header>
       {!items.length && <div className="journal-food__empty"><Utensils size={23} strokeWidth={1.4} /><p>{t('No meals logged yet.')}</p></div>}
       {(['breakfast', 'lunch', 'dinner', 'snacks'] as MealType[]).map(meal => {
         const group = items.filter(item => item.meal === meal);
         const MealIcon = mealIcons[meal];
         if (!group.length) return null;
-        return <div className="meal-group" key={meal}><div className="meal-group__heading"><h3><MealIcon size={16} />{t(meal.charAt(0).toUpperCase() + meal.slice(1))}</h3><span>{group.reduce((sum, item) => sum + item.calories, 0).toLocaleString(getLocale())} {t('kcal')}</span></div>{group.map(item => <MealRow key={item.id} item={item} onEdit={() => props.onEditItem(item)} onRepeat={() => props.onRepeatItem(item)} onDelete={() => props.onDeleteItem(item.id)} />)}</div>;
+        return <div className="meal-group" key={meal}><div className="meal-group__heading"><h3><MealIcon size={16} />{t(meal.charAt(0).toUpperCase() + meal.slice(1))}</h3><span>{group.every(item => item.missingNutrition?.includes('calories')) ? '—' : group.reduce((sum, item) => sum + item.calories, 0).toLocaleString(getLocale())} {t('kcal')}</span></div>{group.map(item => <MealRow key={item.id} item={item} onEdit={() => props.onEditItem(item)} onRepeat={() => props.onRepeatItem(item)} onDelete={() => props.onDeleteItem(item.id)} />)}</div>;
       })}
     </section>
   </div>;

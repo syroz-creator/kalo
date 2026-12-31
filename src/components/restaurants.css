@@ -1,0 +1,29 @@
+.restaurant-mode > header { display: flex; justify-content: space-between; align-items: center; padding: 8px 18px 0; }
+.restaurant-mode > header .text-back { margin: 0; }
+.restaurant-mode h1 { display: flex; align-items: center; gap: 14px; overflow-wrap: anywhere; }
+.restaurant-mode h2 { margin-block: 24px 7px; font-size: 16px; font-weight: 650; }
+.restaurant-mode .detail-scroll { padding-bottom: 32px; }
+.restaurant-mode .meal-segments { margin-bottom: 12px; }
+.restaurant-row { width: 100%; display: flex; align-items: center; gap: 13px; text-align: start; padding: 13px 0; border-bottom: 1px solid var(--border); }
+.restaurant-row:active { background: var(--surface); }
+.restaurant-row > svg { margin-inline-start: auto; flex: none; color: var(--muted); }
+.restaurant-row strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.restaurant-row small { display: block; color: var(--muted); font-size: 11px; margin-top: 5px; }
+.restaurant-logo, .restaurant-photo { width: 74px; height: 62px; border-radius: 15px; flex: none; background: var(--surface); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+.restaurant-logo { width: 54px; height: 54px; padding: 6px; background: white; }
+.restaurant-logo img, .restaurant-photo img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.restaurant-hero { width: 100%; height: clamp(120px, 25vh, 230px); border-radius: 20px; }
+.restaurant-tools { z-index: 1; position: sticky; top: 0; background: var(--bg); padding-block: 8px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; }
+.restaurant-tools .recipe-search { margin: 0; }
+.restaurant-tools select { border: 1px solid var(--border); padding-inline: 8px; border-radius: 22px; background: var(--surface); }
+.restaurant-details p { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.restaurant-details .restaurant-brand { margin-top: 18px; color: var(--gold); }
+.restaurant-mode .restaurant-details h1 { margin-bottom: 7px; font-size: 23px; }
+.restaurant-details > strong { display: block; margin-top: 10px; }
+.restaurant-details dl { margin-bottom: 10px; }
+.restaurant-details dl div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); padding-block: 10px; font-size: 13px; }
+.restaurant-details a { display: flex; align-items: center; gap: 6px; font-size: 13px; min-height: 42px; color: var(--gold); }
+@media (prefers-reduced-motion: no-preference) {
+  .restaurant-mode { animation: restaurant-enter .18s ease-out; }
+  @keyframes restaurant-enter { from { opacity: .4; transform: translateY(10px); } }
+}

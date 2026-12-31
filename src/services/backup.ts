@@ -27,6 +27,7 @@ function meal(v: unknown): v is LoggedItem {
     && ['breakfast', 'lunch', 'dinner', 'snacks'].includes(v.meal) && nutrition(v) && number(v.createdAt)
     && number(v.quantity) && text(v.unit) && sources.includes(v.source)
     && optional(v.brand, text) && optional(v.photoId, text)
+    && optional(v.missingNutrition, keys => Array.isArray(keys) && keys.every(key => ['calories', 'protein', 'carbs', 'fat'].includes(key)))
     && optional(v.estimateNotes, text)
     && optional(v.imageUrl, u => image(u) || (typeof u === 'string' && /^https:\/\//.test(u) && u.length < 4000))
     && optional(v.ingredients, a => Array.isArray(a) && a.every(ingredient))

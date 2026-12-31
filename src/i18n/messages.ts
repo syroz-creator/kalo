@@ -1,8 +1,10 @@
+import { restaurantMessages } from './restaurantMessages';
 import { challengeMessages } from './challengeMessages';
 import { proMessages } from './proMessages';
 import { sharedMealMessages } from './sharedMealMessages';
 // English source messages remain the fallback; each entry is [Palestinian Arabic, Hebrew].
 export const messages: Record<string, readonly [string, string]> = {
+  ...restaurantMessages,
   ...challengeMessages,
   ...proMessages,
   ...sharedMealMessages,

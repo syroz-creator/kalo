@@ -5,6 +5,7 @@ import type { LoggedItem, MealScanDraft, MealType, UserProfile, WorkoutItem } fr
 import { exportSavedMealCopies, loadPhotoRecipes, loadRecoverableMeals, loadUserProfile, loadWaterLogs, loadWorkouts, savePhotoRecipes, saveUserProfile, saveWaterLogs, saveWorkouts } from './services/storage';
 import { calculateEnergyNeeds } from './utils/calculator';
 import { getTodayKey } from './utils/date';
+import { RestaurantMode } from './components/RestaurantMode';
 import { TodayTab } from './components/TodayTab';
 import { ChallengeTab } from './components/ChallengeTab';
 import { ProgressTab } from './components/ProgressTab';
@@ -55,6 +56,7 @@ export default function App() {
   const [sounds, setSounds] = useState(() => preference('kalo-sounds') !== 'false');
   const [celebrating, setCelebrating] = useState(false);
   const finishCelebration = useCallback(() => setCelebrating(false), []);
+  const [restaurantsOpen, setRestaurantsOpen] = useState(false);
   const [manualMeal, setManualMeal] = useState<MealType | null>(null);
   const [manualMode, setManualMode] = useState<'manual' | 'describe'>('manual');
   const [targetMeal, setTargetMeal] = useState<MealType>('lunch');
@@ -218,11 +220,11 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const tabs = [{ key: 'today', label: 'Today', icon: NotebookPen }, { key: 'progress', label: 'Progress', icon: ChartNoAxesCombined }, { key: 'challenge', label: '100 Day Challenge', icon: Trophy }, { key: 'recipes', label: 'Recipes', icon: BookOpen }, { key: 'settings', label: 'Settings', icon: Settings2 }] as const;
-  const dialogOpen = !!manualMeal || !!editingItem || !!barcodeMeal || isAiSnapModalOpen || isOnboardingOpen || repeatOpen;
+  const dialogOpen = restaurantsOpen || !!manualMeal || !!editingItem || !!barcodeMeal || isAiSnapModalOpen || isOnboardingOpen || repeatOpen;
   return <div className="app-root" onPointerDownCapture={unlockSound} onPointerUpCapture={unlockSound} onClickCapture={unlockSound} onKeyDownCapture={unlockSound}><div className="kalo-shell" data-theme={theme}>
     <div className="app-surface" inert={opening || dialogOpen}>
       <main className="app-main">
-        {activePage === 'today' && <TodayTab selectedDate={selectedDate} onSelectDate={setSelectedDate} loggedItems={loggedItems} energyNeeds={energyNeeds} waterMl={waterLogs[selectedDate] ?? 0} onUpdateWaterMl={amount => { updateWater(amount); }} onOpenLogModal={meal => { setManualMode('manual'); setManualMeal(meal); }} onEditItem={setEditingItem} onRepeatItem={repeatMeal} onDeleteItem={deleteMeal} onOpenRepeat={() => setRepeatOpen(true)} />}
+        {activePage === 'today' && <TodayTab onRestaurants={() => setRestaurantsOpen(true)} selectedDate={selectedDate} onSelectDate={setSelectedDate} loggedItems={loggedItems} energyNeeds={energyNeeds} waterMl={waterLogs[selectedDate] ?? 0} onUpdateWaterMl={amount => { updateWater(amount); }} onOpenLogModal={meal => { setManualMode('manual'); setManualMeal(meal); }} onEditItem={setEditingItem} onRepeatItem={repeatMeal} onDeleteItem={deleteMeal} onOpenRepeat={() => setRepeatOpen(true)} />}
         {activePage === 'progress' && <ProgressTab selectedDate={selectedDate} loggedItems={loggedItems} workouts={workouts} targetCalories={energyNeeds.tdee} onAddWorkout={workout => { setWorkouts(items => [{ ...workout, id: id(), createdAt: Date.now() }, ...items]); showToast('Workout logged'); }} onDeleteWorkout={itemId => setWorkouts(items => items.filter(item => item.id !== itemId))} />}
         {activePage === 'challenge' && <ChallengeTab today={currentDay} unit={userProfile.unitSystem === 'imperial' ? 'lb' : 'kg'} />}
         {activePage === 'recipes' && <RecipesTab recipes={recipes} onLogRecipeAsMeal={logRecipe} onRemoveRecipe={foodId => updateRecipes(items => items.filter(item => item.foodId !== foodId))} onOpenCamera={openCamera} />}
@@ -241,6 +243,7 @@ export default function App() {
         return true;
       }} />}
       <OnboardingModal isOpen={isOnboardingOpen} initialProfile={userProfile} onComplete={profile => { setUserProfile(profile); setIsOnboardingOpen(false); showToast('Your daily target is set.'); }} />
+      {restaurantsOpen && <RestaurantMode date={selectedDate} onClose={() => setRestaurantsOpen(false)} onLog={async item => !!(await addMeal(item))} />}
       {manualMeal && <ManualMealModal meal={manualMeal} initialMode={manualMode} date={selectedDate} onClose={() => setManualMeal(null)} onLog={async item => !!(await addMeal(item))} />}
       <EditLoggedModal isOpen={!!editingItem} item={editingItem} onClose={() => setEditingItem(null)} onUpdate={(itemId, updates) => { if (!setLoggedItems(items => items.map(item => item.id === itemId ? { ...item, ...updates } : item))) return false; updateRecipes(items => items.map(item => item.foodId === editingItem?.foodId ? { ...item, ...updates } : item)); showToast('Meal updated'); return true; }} onDelete={deleteMeal} />
       {isAiSnapModalOpen && <AiMealScanner targetMeal={targetMeal} onChangeTargetMeal={setTargetMeal} onLogMealResult={logScan} onSaveMealResult={saveScan} onBarcode={() => { setIsAiSnapModalOpen(false); setBarcodeMeal(targetMeal); }} onClose={() => setIsAiSnapModalOpen(false)} onDescribeMeal={() => openDescription(targetMeal)} onLogManually={() => { setIsAiSnapModalOpen(false); setManualMode('manual'); setManualMeal(targetMeal); }} />}

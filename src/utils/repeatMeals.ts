@@ -3,7 +3,7 @@ import type { LoggedItem } from '../types';
 export function repeatMealChoices(history: LoggedItem[], mode: 'recent' | 'frequent', query = '') {
   const groups = new Map<string, { item: LoggedItem; count: number }>();
   for (const item of [...history].sort((a, b) => b.createdAt - a.createdAt)) {
-    const key = JSON.stringify([item.name.trim().toLocaleLowerCase(), item.brand ?? '', item.quantity, item.unit, item.calories, item.protein, item.carbs, item.fat]);
+    const key = JSON.stringify([item.name.trim().toLocaleLowerCase(), item.brand ?? '', item.quantity, item.unit, item.calories, item.protein, item.carbs, item.fat, item.missingNutrition]);
     const entry = groups.get(key);
     if (entry) entry.count++;
     else groups.set(key, { item, count: 1 });

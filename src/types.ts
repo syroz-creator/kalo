@@ -74,6 +74,7 @@ export interface MealScanDraft extends Pick<MealAnalysisResult, 'dishName' | 'to
 }
 
 export interface LoggedItem {
+  missingNutrition?: (keyof Nutrition)[];
   estimateNotes?: string;
   id: string;
   foodId: string;
