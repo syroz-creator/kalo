@@ -1,10 +1,9 @@
 import { withCalories } from '../data/restaurantCalories';
-import { apiUrl } from '../services/serverConnection';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, Search, Utensils, X } from 'lucide-react';
 import { localized, menuTTL, restaurants, searchMenu, type MenuItem, type Restaurant, type RestaurantMenu } from '../data/restaurants';
 import { getLocale, t, useLanguage } from '../i18n';
-import { cachedMenu, loadMenu } from '../services/restaurantMenu';
+import { cachedMenu, loadMenu, restaurantPhoto } from '../services/restaurantMenu';
 import type { LoggedItem, MealType } from '../types';
 import { parseDateKey } from '../utils/date';
 import { useDialogFocus } from '../utils/useDialogFocus';
@@ -17,9 +16,7 @@ type Props = {
 };
 
 function Photo({ src, large = false }: { src?: string; large?: boolean }) {
-  if (src?.startsWith("https://www.burgerking.co.il/wp-content/uploads/")) {
-    src = apiUrl("/api/restaurants/burgerking/photo?src=" + encodeURIComponent(src));
-  }
+  src = restaurantPhoto(src);
   const [failed, setFailed] = useState(false);
   return <span className={large ? 'restaurant-photo restaurant-hero' : 'restaurant-photo'}>
     {src && !failed ? <img alt="" src={src} loading={large ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <Utensils size={24} />}
@@ -111,7 +108,7 @@ export function RestaurantMode({ date, onClose, onLog }: Props) {
       const ok = await onLog({
         date, meal, source: 'custom', quantity: 1, unit: 'serving', brand,
         name: brand + ' · ' + localized(selected.name, lang) + ' · ' + t(selected.category) + (selected.estimated ? ' · ≈ ' + t(selected.calorieBasis!) : ''),
-        foodId: 'restaurant-' + id + '-' + selected.id,
+        foodId: 'restaurant-' + id + '-' + selected.id, imageUrl: selected.image,
         // Existing diary arithmetic and backup format require numeric contributions.
         // Missing fields contribute nothing and are marked unknown throughout the diary.
         missingNutrition: missing, calories: nutrition?.calories ?? 0, protein: nutrition?.protein ?? 0,

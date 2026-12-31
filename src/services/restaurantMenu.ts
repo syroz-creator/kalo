@@ -1,4 +1,4 @@
-import { menuTTL, type Restaurant, type RestaurantMenu } from '../data/restaurants';
+import { restaurants, menuTTL, type Restaurant, type RestaurantMenu } from '../data/restaurants';
 import { apiUrl } from './serverConnection';
 import { withRequestDeadline } from './requestDeadline';
 
@@ -38,5 +38,22 @@ export async function loadMenu(id: Restaurant, signal: AbortSignal) {
   } catch (error) {
     if (cached && !signal.aborted) return cached;
     throw error;
+  }
+}
+
+export function restaurantPhoto(src?: string) {
+  return src?.startsWith('https://www.burgerking.co.il/wp-content/uploads/')
+    ? apiUrl('/api/restaurants/burgerking/photo?src=' + encodeURIComponent(src))
+    : src;
+}
+
+// Older restaurant diary entries saved the menu ID but no image URL.
+export function cachedMealPhoto(foodId: string) {
+  for (const id of Object.keys(restaurants) as Restaurant[]) {
+    const prefix = 'restaurant-' + id + '-';
+    if (foodId.startsWith(prefix)) {
+      const key = foodId.slice(prefix.length);
+      return cachedMenu(id)?.items.find(item => item.id === key)?.image;
+    }
   }
 }

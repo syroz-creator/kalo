@@ -29,7 +29,7 @@ function meal(v: unknown): v is LoggedItem {
     && optional(v.brand, text) && optional(v.photoId, text)
     && optional(v.missingNutrition, keys => Array.isArray(keys) && keys.every(key => ['calories', 'protein', 'carbs', 'fat'].includes(key)))
     && optional(v.estimateNotes, text)
-    && optional(v.imageUrl, u => image(u) || (typeof u === 'string' && /^https:\/\//.test(u) && u.length < 4000))
+    && optional(v.imageUrl, u => image(u) || (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/restaurants\/photos\/[a-f0-9]{24}\.png$/.test(u)) && u.length < 4000))
     && optional(v.ingredients, a => Array.isArray(a) && a.every(ingredient))
     && optional(v.productPortion, p => record(p) && record(p.product) && text(p.product.barcode) && text(p.product.name)
       && ['g', 'ml'].includes(p.product.unit) && record(p.product.nutritionPer100) && nutrition(p.product.nutritionPer100)

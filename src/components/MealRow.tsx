@@ -1,10 +1,16 @@
+import { cachedMealPhoto, restaurantPhoto } from '../services/restaurantMenu';
 import { t, getLocale } from '../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MoreHorizontal, Repeat2, Trash2, Utensils } from 'lucide-react';
 import type { LoggedItem } from '../types';
 import { mealSwipeAction } from '../utils/mealSwipe';
 
 export function MealRow({ item, onEdit, onRepeat, onDelete }: { item: LoggedItem; onEdit: () => void; onRepeat: () => void; onDelete: () => boolean }) {
+  const restaurant = item.foodId.startsWith('restaurant-');
+  const photo = useMemo(() => restaurant
+    ? restaurantPhoto(item.imageUrl ?? cachedMealPhoto(item.foodId))
+    : item.imageUrl, [restaurant, item.imageUrl, item.foodId]);
+  const [failedPhoto, setFailedPhoto] = useState<string>();
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [committed, setCommitted] = useState<'delete' | 'repeat' | null>(null);
@@ -68,7 +74,7 @@ export function MealRow({ item, onEdit, onRepeat, onDelete }: { item: LoggedItem
           if (event.target === event.currentTarget && gesture.current) { gesture.current = null; setDragging(false); setOffset(0); }
         }}>
         <button type="button" className="meal-row__open" disabled={!!committed} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onEdit(); }}>
-          {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" decoding="async" draggable={false} className="meal-row__photo" /> : <span className="meal-row__photo meal-row__placeholder"><Utensils size={24} /></span>}
+          {photo && failedPhoto !== photo ? <img src={photo} onError={() => setFailedPhoto(photo)} referrerPolicy="no-referrer" alt="" loading="lazy" decoding="async" draggable={false} className={restaurant ? "meal-row__photo meal-row__photo--restaurant" : "meal-row__photo"} /> : <span className="meal-row__photo meal-row__placeholder"><Utensils size={24} /></span>}
           <span className="meal-row__copy"><strong>{item.name}</strong><span className="meal-row__time">{new Date(item.createdAt).toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' })}</span><span className="meal-row__macros"><span><i className="protein-dot" /><bdi dir="ltr">{item.missingNutrition?.includes('protein') ? '—' : Math.round(item.protein)}{t("g P")}</bdi></span><span><i className="carbs-dot" /><bdi dir="ltr">{item.missingNutrition?.includes('carbs') ? '—' : Math.round(item.carbs)}{t("g C")}</bdi></span><span><i className="fat-dot" /><bdi dir="ltr">{item.missingNutrition?.includes('fat') ? '—' : Math.round(item.fat)}{t("g F")}</bdi></span></span></span>
           <span className="meal-row__calories"><strong>{item.missingNutrition?.includes('calories') ? '—' : item.calories.toLocaleString(getLocale())}</strong><small>{t("kcal")}</small></span>
         </button>
