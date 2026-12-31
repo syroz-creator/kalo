@@ -18,7 +18,7 @@ test('calendar spans 100 local dates including leap day and tracks today through
   days.forEach((day, i) => {
     assert.equal(day.date, addDaysToKey(start, i));
     assert.equal(currentIndex(first, day.date), i);
-    assert.equal(day.lifts.length > 0, [0, 1, 3, 4].includes(i % 7));
+    assert.equal(day.lifts.length > 0, [0, 3, 4, 5].includes(i % 7));
     for (const lift of day.lifts) {
       assert.ok(lift.reps > 0 && lift.sets > 0);
       for (const lang of ['ar', 'he'] as const) assert.notEqual(translate(lift.name, lang), lift.name);
@@ -97,7 +97,7 @@ test('resuming a partially logged session keeps its original date in history and
   const resumed = resumeChallenge(paused, later);
   assert.equal(resumed.days[0].date, later);
   assert.equal(workoutHistory(resumed.days)[0].date, start);
-  assert.equal(strengthHistory(resumed.days, 'kg').get('Dumbbell floor press')?.[0].date, start);
+  assert.equal(strengthHistory(resumed.days, 'kg').get('Bent-over dumbbell rows')?.[0].date, start);
   const cleared = updateDay(resumed, later, 0, { ...resumed.days[0], lifts: first.days[0].lifts });
   assert.equal(cleared.days[0].workoutDate, undefined);
 });
@@ -116,7 +116,7 @@ test('history includes only checked lifts and compares entries in the selected u
   assert.equal(displayWeight(history[1].lifts[0], 'lb'), 8.8);
   const series = strengthHistory(entries, 'kg');
   assert.equal(series.size, 1);
-  assert.deepEqual(series.get('Dumbbell floor press')?.map(point => point.amount), [4, 5]);
+  assert.deepEqual(series.get('Bent-over dumbbell rows')?.map(point => point.amount), [4, 5]);
 });
 
 test('progress round trips independently of Kalo records and rejects stale or damaged saves', t => {
@@ -146,16 +146,31 @@ test('progress round trips independently of Kalo records and rejects stale or da
   assert.equal(map.get('kalo_workouts_v2'), 'existing');
 });
 
+test('version 2 upgrades only untouched defaults and keeps workout records', async () => {
+  const { upgradeSchedule } = await import('../src/utils/challenge');
+  const custom = [{ name: 'My row', sets: 1, reps: 8, custom: true }];
+  const p = first.plan;
+  const saved = startChallenge(start, [[], p[5], p[1], [], custom, p[6], []]);
+  saved.schedule = 2;
+  saved.days[0] = finish(saved.days[0]);
+  saved.days[1] = finish(saved.days[1]);
+  const upgraded = upgradeSchedule(saved, saved.days[1].date);
+  assert.deepEqual(workoutHistory(upgraded.days), workoutHistory(saved.days));
+  assert.deepEqual(upgraded.plan, [[], p[1], [], [], custom, p[5], p[6]]);
+  assert.deepEqual(upgraded.days[8].lifts, []);
+  assert.equal(upgradeSchedule(upgraded, start), upgraded);
+});
+
 test('the split follows local weekdays regardless of start date, and custom logging stays separate', async () => {
   const { sessionName, upgradeSchedule } = await import('../src/utils/challenge');
   const challenge = startChallenge('2026-12-30');
   assert.deepEqual(challenge.days.slice(0, 7).map(sessionName),
-    ['Recovery', 'Legs & Core', 'Shoulders & Traps', 'Rest', 'Rest', 'Chest & Triceps', 'Back & Biceps']);
+    ['Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps', 'Rest', 'Back & Biceps', 'Light technique & mobility']);
   for (const day of challenge.days) {
     assert.deepEqual(day.lifts, first.plan[parseDateKey(day.date).getDay()]);
     assert.ok(day.lifts.every(lift => lift.range && lift.sets === 2));
   }
-  const day = finish(challenge.days[5]);
+  const day = finish(challenge.days[2]);
   day.lifts[0] = { ...day.lifts[0], done: false, skipped: true };
   day.lifts[1].substitute = 'Wall press';
   assert.equal(isComplete(day), true);
@@ -171,7 +186,7 @@ test('the split follows local weekdays regardless of start date, and custom logg
   const upgraded = upgradeSchedule(legacy, legacy.days[1].date);
   assert.deepEqual(upgraded.days[0], legacy.days[0]);
   assert.equal(upgraded.days[1].water, true);
-  assert.equal(upgraded.days[1].lifts.length, 4);
+  assert.equal(upgraded.days[1].lifts.length, 0);
   assert.deepEqual(upgraded.days[5].lifts, plan[6]);
   assert.deepEqual(upgraded.days[7].lifts, first.days[0].lifts);
   assert.equal(upgradeSchedule(upgraded, start), upgraded);

@@ -20,7 +20,7 @@ export type ChallengeDay = {
   sleep?: boolean;
 };
 export type Challenge = {
-  schedule?: 2;
+  schedule?: 2 | 3;
   plan: Exercise[][]; // Indexed by local weekday, Sunday first. An empty list means recovery.
   days: ChallengeDay[];
   pausedOn?: string;
@@ -30,9 +30,9 @@ function session(...names: string[]): Exercise[] {
   return names.map(name => ({ name, sets: 2, reps: 10 }));
 }
 
-export const split = ['Rest', 'Chest & Triceps', 'Back & Biceps', 'Recovery', 'Legs & Core', 'Shoulders & Traps', 'Rest'];
+export const split = ['Rest', 'Back & Biceps', 'Light technique & mobility', 'Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps'];
 export const recovery = ['Gentle stretching', 'Walking'];
-export const weeklyPlan = [
+const previousPlan = [
   [],
   session('Dumbbell floor press', 'Push-ups', 'Overhead triceps extensions'),
   session('Bent-over dumbbell rows', 'Single-arm dumbbell rows', 'Bicep curls', 'Hammer curls'),
@@ -42,9 +42,11 @@ export const weeklyPlan = [
   [],
 ].map(day => day.map(lift => ({ ...lift, range: true })));
 
+export const weeklyPlan = [[], previousPlan[2], [], [], previousPlan[4], previousPlan[1], previousPlan[5]];
+
 export function sessionName(day: ChallengeDay) {
   const weekday = parseDateKey(day.date).getDay();
-  if (!day.lifts.length) return weekday === 3 ? 'Recovery' : 'Rest';
+  if (!day.lifts.length) return weekday === 2 ? split[2] : 'Rest';
   const expected = weeklyPlan[weekday];
   return expected.length === day.lifts.length && expected.every((item, i) => item.name === day.lifts[i].name)
     ? split[weekday] : 'Dumbbells';
@@ -52,7 +54,12 @@ export function sessionName(day: ChallengeDay) {
 
 // The original schedule rotated with the start date. Only replace matching defaults.
 export function upgradeSchedule(saved: Challenge, today: string): Challenge {
-  if (saved.schedule === 2) return saved;
+  if (saved.schedule === 3) return saved;
+  if (saved.schedule === 2) {
+    const plan = saved.plan.map((rows, i) =>
+      JSON.stringify(rows) === JSON.stringify(previousPlan[i]) ? weeklyPlan[i] : rows);
+    return { ...changePlan(saved, saved.pausedOn ?? today, plan), schedule: 3 };
+  }
   const legacy = [
     session('Goblet squat', 'Dumbbell floor press', 'Bent-over row', 'Dead bug'), [],
     session('Dumbbell Romanian deadlift', 'Seated shoulder press', 'Hammer curl', 'Calf raise'), [],
@@ -69,7 +76,7 @@ export function upgradeSchedule(saved: Challenge, today: string): Challenge {
     const original = legacy[(i - first + 7) % 7];
     return JSON.stringify(rows) === JSON.stringify(original) ? weeklyPlan[i] : rows;
   });
-  return { ...changePlan(saved, saved.pausedOn ?? today, plan), schedule: 2 };
+  return { ...changePlan(saved, saved.pausedOn ?? today, plan), schedule: 3 };
 }
 
 function scheduledDay(date: string, plan: Exercise[][]): ChallengeDay {
@@ -77,7 +84,7 @@ function scheduledDay(date: string, plan: Exercise[][]): ChallengeDay {
 }
 
 export function startChallenge(today: string, plan: Exercise[][] = weeklyPlan): Challenge {
-  return { schedule: 2, plan, days: Array.from({ length: 100 }, (_, i) => scheduledDay(addDaysToKey(today, i), plan)) };
+  return { schedule: 3, plan, days: Array.from({ length: 100 }, (_, i) => scheduledDay(addDaysToKey(today, i), plan)) };
 }
 
 export function currentIndex(challenge: Challenge, today: string) {

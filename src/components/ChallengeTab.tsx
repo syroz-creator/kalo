@@ -92,14 +92,14 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
             onClick={() => patchLift(i, { skipped: !lift.skipped })}>{lift.skipped ? t('Undo skip') : t('Skip exercise')}</button>
         </details>
       </div>)}
-      <p className="challenge-note">{t('Warm up first. Use light weights and practice your form with a qualified coach.')} {t('Use two 6 kg dumbbells only if comfortable. Lighter weights or bodyweight are fine. Move slowly and rest 60–90 seconds between sets. Stop and skip or swap any painful movement.')}</p>
+      <p className="challenge-note">{t('Warm up with 5 minutes of walking, arm circles and easy bodyweight practice. Keep 2?3 reps in reserve. Rest longer or take an extra day off if needed. Practice with a qualified coach.')} {t('Use two 6 kg dumbbells only if comfortable. Lighter weights or bodyweight are fine. Move slowly and rest 60–90 seconds between sets. Stop and skip or swap any painful movement.')}</p>
     </> : <>
-      {sessionName(day) === 'Recovery' && recovery.map(name => <details className="exercise-info" key={name}>
+      {sessionName(day) === 'Light technique & mobility' && recovery.map(name => <details className="exercise-info" key={name}>
         <summary>{t(name)}</summary><ExerciseGuide name={name} />
       </details>)}
       <div className="challenge-row"><label>
       <input type="checkbox" checked={!!day.recovered} onChange={event => onChange({ ...day, recovered: event.target.checked })} />
-      <span>{t('Took time to recover')}{sessionName(day) === 'Recovery' && <small>{t('Rest or enjoy a gentle walk or stretch.')}</small>}</span>
+      <span>{t('Took time to recover')}{sessionName(day) === 'Light technique & mobility' && <small>{t('Walk for 5 minutes. Without weights, do 1 set of 6 slow squats, 6 hip hinges and 6 arm circles each way. Rest 30?60 seconds between drills, then stretch gently. Rest instead if needed.')}</small>}</span>
     </label></div></>}
     <h3>{t('Daily habits')}</h3>
     {habits.map(key => {
