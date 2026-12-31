@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dumbbell, Leaf, Plus, Trash2, X } from 'lucide-react';
 import { getLocale, t } from '../i18n';
-import type { Exercise } from '../utils/challenge';
+import { isPlank, type Exercise } from '../utils/challenge';
 import { useDialogFocus } from '../utils/useDialogFocus';
 
 type PlanProps = {
@@ -64,7 +64,7 @@ export function ChallengePlan({ plan, weekday, onSave, onClose, failed }: PlanPr
               onChange={event => update(row, { name: event.target.value, custom: true })} />
           </label>
           {(['sets', 'reps'] as const).map(field => <label className="app-field" key={field}>
-            {field === 'sets' ? t('Sets') : t('Reps')}
+            {field === 'sets' ? t('Sets') : isPlank(item) ? t('Seconds') : t('Reps')}
             <input type="number" inputMode="numeric" required min={1} max={field === 'sets' ? 99 : 999}
               value={item[field] || ''} onChange={event => update(row, { [field]: Number(event.target.value), ...(field === 'reps' && { range: false }) })} />
           </label>)}

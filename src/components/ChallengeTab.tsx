@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Droplets, Dumbbell, Ellipsis, Leaf, Moon, Pause, Pencil, Play, RotateCcw, Trophy, Utensils, X } from 'lucide-react';
 import { getLocale, t } from '../i18n';
 import { challengeKey, loadChallenge, saveChallenge } from '../services/challenge';
-import { changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
+import { isPlank, changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
   strengthHistory, updateDay, workoutHistory, upgradeSchedule, sessionName, recovery, type Challenge, type ChallengeDay, type Unit } from '../utils/challenge';
 import { parseDateKey } from '../utils/date';
 import { useDialogFocus } from '../utils/useDialogFocus';
@@ -25,6 +25,31 @@ function readSaved() {
 
 type DayProps = { day: ChallengeDay; disabled: boolean; unit: Unit; onChange: (day: ChallengeDay) => void };
 
+function HoldTimer({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  const [end, setEnd] = useState<number | null>(null);
+  useEffect(() => {
+    if (end === null) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(remaining);
+      if (!remaining) setEnd(null);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [end]);
+  return <div className="challenge-line">
+    <strong role="timer">{t('{seconds} sec', { seconds: left })}</strong>
+    <button type="button" className="challenge-link" onClick={() => {
+      if (end !== null) { setEnd(null); return; }
+      setLeft(left || seconds);
+      setEnd(Date.now() + (left || seconds) * 1000);
+    }}>{end !== null ? t('Pause hold') : left && left < seconds ? t('Resume hold') : t('Start hold')}</button>
+    <button type="button" className="challenge-link" onClick={() => {
+      setEnd(null); setLeft(seconds);
+    }}>{t('Reset timer')}</button>
+  </div>;
+}
+
 function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
   const training = !!day.lifts.length;
   function patchLift(index: number, patch: Partial<ChallengeDay['lifts'][number]>) {
@@ -41,7 +66,7 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
         <div className="challenge-row">
           <label>
             <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked, skipped: false })} />
-            <span><bdi>{lift.substitute || exerciseTitle(lift)}</bdi><small>{lift.skipped ? t('Skipped') : t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.range ? '8–12' : lift.reps })}</small></span>
+            <span><bdi>{lift.substitute || exerciseTitle(lift)}</bdi><small>{lift.skipped ? t('Skipped') : isPlank(lift) ? t('{sets} sets × {seconds} sec', { sets: lift.sets, seconds: lift.reps }) : t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.range ? '8–12' : lift.reps })}</small></span>
           </label>
           <input disabled={lift.skipped} type="number" inputMode="decimal" min="0" step="any" placeholder="—"
             aria-label={t('{name} weight ({unit})', { name: lift.substitute || exerciseTitle(lift), unit: t(unit) })}
@@ -50,6 +75,7 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
               patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
             }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
         </div>
+        {isPlank(lift) && !disabled && !lift.skipped && <HoldTimer key={lift.reps} seconds={lift.reps} />}
         <details className="exercise-info">
           <summary>{t('Guide & options')}</summary>
           {!lift.custom && <ExerciseGuide name={lift.name} />}
@@ -57,7 +83,7 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
             <input type="text" maxLength={80} dir="auto" disabled={lift.done || lift.skipped}
               value={lift.substitute ?? ''} onChange={event => patchLift(i, { substitute: event.target.value.trimStart() })} />
           </label>
-          {lift.range && <label className="app-field">{t('Reps per set')}
+          {(lift.range || isPlank(lift)) && <label className="app-field">{isPlank(lift) ? t('Seconds per hold') : t('Reps per set')}
             <input type="number" min="1" max="999" inputMode="numeric" defaultValue={lift.reps}
               onChange={event => { if (event.target.value && event.target.validity.valid) patchLift(i, { reps: event.target.valueAsNumber }); }}
               onBlur={event => { event.target.value = String(lift.reps); }} />
@@ -106,7 +132,7 @@ function History({ days, unit, select }: { days: ChallengeDay[]; unit: Unit; sel
       </label>
       <div className="calorie-trend__chart">
         {points.map((point, i) => <div className={i === points.length - 1 ? 'is-selected' : ''} key={i}>
-          <small>{shortDate(point.date)}<br />{point.sets} × {point.reps}</small>
+          <small>{shortDate(point.date)}<br />{point.sets} × {point.timed ? t('{seconds} sec', { seconds: point.reps }) : point.reps}</small>
           <div className="calorie-trend__track"><span style={{ width: `${100 * point.amount / max}%` }} /></div>
           <strong>{point.amount} {t(unit)}</strong>
         </div>)}
@@ -117,7 +143,7 @@ function History({ days, unit, select }: { days: ChallengeDay[]; unit: Unit; sel
     {history.map(entry => <button className="workout-row" type="button" key={entry.date} onClick={() => select(entry.index)}>
       <Dumbbell size={20} /><span className="workout-row__copy">
         <strong>{t('Day {day}', { day: entry.index + 1 })} · {shortDate(entry.date)}</strong>
-        {entry.lifts.map((lift, i) => <small key={i}><bdi>{exerciseTitle(lift)}</bdi> · {lift.sets} × {lift.reps}
+        {entry.lifts.map((lift, i) => <small key={i}><bdi>{exerciseTitle(lift)}</bdi> · {lift.sets} × {isPlank(lift) ? t('{seconds} sec', { seconds: lift.reps }) : lift.reps}
           {lift.weight && <> · {displayWeight(lift, unit)} {t(unit)}</>}</small>)}
       </span><ChevronRight size={17} />
     </button>)}

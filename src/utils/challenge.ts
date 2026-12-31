@@ -2,6 +2,11 @@ import { addDaysToKey, parseDateKey } from './date';
 import { kgToLbs, lbsToKg } from './calculator';
 
 export type Unit = 'kg' | 'lb';
+// Keep the existing per-set number in saved plans. Its unit depends on the exercise.
+export function isPlank(lift: Exercise & { substitute?: string }) {
+  return !lift.custom && !lift.substitute && lift.name === 'Planks';
+}
+
 export type Exercise = { name: string; sets: number; reps: number; custom?: boolean; range?: boolean };
 export type Lift = Exercise & { done?: boolean; skipped?: boolean; substitute?: string; weight?: { amount: number; unit: Unit } };
 export const habits = ['meals', 'water', 'sleep'] as const;
@@ -85,7 +90,7 @@ export function isComplete(day: ChallengeDay) {
 }
 
 export function hasTrainingLog(day: ChallengeDay) {
-  return day.recovered || day.lifts.some(lift => lift.done || lift.weight || lift.skipped || lift.substitute || (lift.range && lift.reps !== 10));
+  return day.recovered || day.lifts.some(lift => lift.done || lift.weight || lift.skipped || lift.substitute || ((lift.range || isPlank(lift)) && lift.reps !== 10));
 }
 
 export function updateDay(challenge: Challenge, today: string, index: number, day: ChallengeDay): Challenge {
@@ -139,14 +144,14 @@ export function workoutHistory(days: ChallengeDay[]) {
 }
 
 export function strengthHistory(days: ChallengeDay[], unit: Unit) {
-  const series = new Map<string, { date: string; amount: number; sets: number; reps: number }[]>();
+  const series = new Map<string, { date: string; amount: number; sets: number; reps: number; timed?: boolean }[]>();
   for (const day of days) {
     for (const original of day.lifts) {
       const lift = recordedLift(original);
       const amount = displayWeight(lift, unit);
       if (!lift.done || amount === undefined) continue;
       const points = series.get(lift.name) ?? [];
-      points.push({ date: day.workoutDate ?? day.date, amount, sets: lift.sets, reps: lift.reps });
+      points.push({ date: day.workoutDate ?? day.date, amount, sets: lift.sets, reps: lift.reps, ...(isPlank(lift) && { timed: true }) });
       series.set(lift.name, points);
     }
   }

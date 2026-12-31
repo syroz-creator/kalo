@@ -54,9 +54,9 @@ const guides = new Map<string, Guide>(Object.entries({
     'استند للتوازن. ارفع كعبيك، توقّف لحظة ونزّلهم ببطء.',
     'נעזרים בתמיכה לשיווי משקל. עולים על כריות כף הרגל, עוצרים ומורידים עקבים לאט.'],
   'Planks': [
-    'Place elbows under shoulders. Hold a straight line, breathing freely. Use knees or toes and stop before form slips.',
-    'خلّي المرفقين تحت الكتفين والجسم مستقيم، وتنفس براحة. ارتكز على الركب أو أصابع القدم ووقّف قبل ما تتغيّر الوضعية.',
-    'מניחים מרפקים מתחת לכתפיים. שומרים על קו ישר ונושמים. נשענים על הברכיים או האצבעות ועוצרים לפני איבוד היציבה.'],
+    'Start on your forearms and knees, elbows under shoulders. Keep a straight line from head to knees and breathe normally. Try 5 seconds, then rest. Stop if your hips sag or anything hurts. When comfortable, try 10 seconds or lift your knees and balance on your toes.',
+    'ابدأ على الساعدين والركبتين والمرفقين تحت الكتفين. حافظ على خط مستقيم من الرأس للركبتين وتنفس طبيعي. جرّب 5 ثواني وارتاح. توقّف إذا نزل الحوض أو حسّيت بألم. لما ترتاح للحركة جرّب 10 ثواني أو ارفع ركبتيك واستند على أصابع القدمين.',
+    'מתחילים על האמות והברכיים, מרפקים מתחת לכתפיים. שומרים על קו ישר מהראש עד הברכיים ונושמים רגיל. מנסים 5 שניות ונחים. אם האגן שוקע או כואב, עוצרים. כשנוח אפשר לנסות 10 שניות או להרים את הברכיים ולהישען על בהונות הרגליים.'],
   'Dumbbell shoulder press': [
     'Start at shoulder level. Press up without arching your back, then lower slowly.',
     'ابدأ عند الكتفين وارفع لفوق بدون تقويس ظهرك، ثم نزّل ببطء.',
@@ -76,7 +76,7 @@ const guides = new Map<string, Guide>(Object.entries({
 } satisfies Record<string, Guide>));
 
 function Demo({ name }: { name: string }) {
-  const [online, setOnline] = useState(false);
+  const [online, setOnline] = useState(() => Boolean(demoMatches.get(name)));
   const fallback = () => setOnline(false);
   return <>
     {online ? <OnlineDemo name={name} fallback={fallback} /> : <LocalExercise name={name} />}
