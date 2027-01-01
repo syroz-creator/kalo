@@ -33,7 +33,7 @@ function session(...names: string[]): Exercise[] {
   return names.map(name => ({ name, sets: 2, reps: 10 }));
 }
 
-export const split = ['Rest', 'Back & Biceps', 'Technique & mobility', 'Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps'];
+export const split = ['Rest', 'Back & Biceps', 'Light technique & mobility', 'Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps'];
 export const recovery = ['Gentle stretching', 'Walking'];
 export const weeklyPlan: Exercise[][] = [
   [],
@@ -73,7 +73,7 @@ function upgradePlanks(saved: Challenge, today: string): Challenge {
 }
 
 export function sessionName(day: ChallengeDay) {
-  if (!day.lifts.length) return day.lightSession ? 'Technique & mobility' : 'Rest';
+  if (!day.lifts.length) return day.lightSession ? 'Light technique & mobility' : 'Rest';
   // Match the actual session so historical workouts retain their original titles.
   const index = weeklyPlan.findIndex(rows => rows.length === day.lifts.length
     && rows.every((item, i) => item.name === day.lifts[i].name));
@@ -107,7 +107,14 @@ function migrateSplit(saved: Challenge, today: string): Challenge {
 
 // The original schedule rotated with the start date. Only replace matching defaults.
 export function upgradeSchedule(saved: Challenge, today: string): Challenge {
-  if (saved.schedule === 3) return upgradePlanks(saved, today);
+  if (saved.schedule === 3) {
+    // Early version 3 saves identified Tuesday by weekday alone.
+    if (!saved.days.some(day => day.lightSession === undefined && !day.lifts.length && parseDateKey(day.date).getDay() === 2))
+      return upgradePlanks(saved, today);
+    const days = saved.days.map(day => day.lightSession === undefined && !day.lifts.length && parseDateKey(day.date).getDay() === 2
+      ? { ...day, lightSession: true } : day);
+    return upgradePlanks({ ...saved, days }, today);
+  }
   if (saved.schedule === 2) return migrateSplit(saved, today);
   const legacy = [
     session('Goblet squat', 'Dumbbell floor press', 'Bent-over row', 'Dead bug'), [],

@@ -55,7 +55,7 @@ export function ChallengePlan({ plan, weekday, onSave, onClose, failed }: PlanPr
           className={value === rest[active] ? 'is-selected' : ''} onClick={() => {
             if (!value && !exercises.length) replace([blank()]);
             setRest(rest.map((item, i) => i === active ? value : item));
-          }}>{value ? (active === 2 ? t('Technique & mobility') : t('Rest & recovery')) : t('Dumbbells')}</button>)}
+          }}>{value ? (active === 2 ? t('Light technique & mobility') : t('Rest & recovery')) : t('Dumbbells')}</button>)}
       </div></fieldset>
       {!rest[active] && <>
         {exercises.map((item, row) => <div className="challenge-fields" key={row}>

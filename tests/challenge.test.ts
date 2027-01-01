@@ -150,7 +150,7 @@ test('the split follows local weekdays regardless of start date, and custom logg
   const { sessionName, upgradeSchedule } = await import('../src/utils/challenge');
   const challenge = startChallenge('2026-12-30');
   assert.deepEqual(challenge.days.slice(0, 7).map(sessionName),
-    ['Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps', 'Rest', 'Back & Biceps', 'Technique & mobility']);
+    ['Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps', 'Rest', 'Back & Biceps', 'Light technique & mobility']);
   for (const day of challenge.days) {
     assert.deepEqual(day.lifts, first.plan[parseDateKey(day.date).getDay()]);
     assert.equal(hasTrainingLog(day), false);
@@ -264,7 +264,22 @@ test('v2 migration preserves recorded sessions, custom settings, habits and the 
   assert.equal(next.days[1].water,true);
   assert.equal(next.days[7].lifts[0].reps,9);
   assert.equal(next.days[3].lifts[3].reps,30);
-  assert.deepEqual(next.days.slice(7,14).map(sessionName),['Back & Biceps','Technique & mobility','Rest','Legs & Core','Chest & Triceps','Shoulders & Traps','Rest']);
+  assert.deepEqual(next.days.slice(7,14).map(sessionName),['Back & Biceps','Light technique & mobility','Rest','Legs & Core','Chest & Triceps','Shoulders & Traps','Rest']);
   assert.deepEqual(workoutHistory(next.days),workoutHistory(saved.days));
   assert.equal(upgradeSchedule(next,start),next);
+});
+
+test('version 2 upgrades only untouched defaults and keeps workout records', async () => {
+  const { upgradeSchedule } = await import('../src/utils/challenge');
+  const custom = [{ name: 'My row', sets: 1, reps: 8, custom: true }];
+  const p = first.plan;
+  const saved = startChallenge(start, [[], p[5], p[1], [], custom, p[6], []]);
+  saved.schedule = 2;
+  saved.days[0] = finish(saved.days[0]);
+  saved.days[1] = finish(saved.days[1]);
+  const upgraded = upgradeSchedule(saved, saved.days[1].date);
+  assert.deepEqual(workoutHistory(upgraded.days), workoutHistory(saved.days));
+  assert.deepEqual(upgraded.plan, [[], p[1], [], [], custom, p[5], p[6]]);
+  assert.deepEqual(upgraded.days[8].lifts, []);
+  assert.equal(upgradeSchedule(upgraded, start), upgraded);
 });

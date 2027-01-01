@@ -120,9 +120,9 @@ function DayChecklist({ day, disabled, unit, onChange, proposal, approve }: DayP
           </details>
         </div>;
       })}
-      <p className="challenge-note">{t('Rest 90 seconds between exercises, or longer until ready. Practice with a qualified coach.')}</p>
+      <p className="challenge-note">{t('Keep 2–3 reps in reserve. Rest 90 seconds between exercises or longer if needed. Take an extra day off when needed. Practice with a qualified coach.')}</p>
     </> : <>
-      {day.lightSession && <p className="challenge-note">{t('Walk easily for 5 minutes. Without weights, practice 5 slow squats and 5 hip hinges. Rest 60 seconds between movements. Finish with 5 shoulder circles each way and a gentle 15-second stretch per side. Rest instead if sore or tired.')}</p>}
+      {day.lightSession && <p className="challenge-note">{t('Walk easily for 5 minutes. Without weights, practice 6 slow squats and 6 hip hinges. Rest 30–60 seconds between movements. Finish with 6 shoulder circles each way and a gentle 15-second stretch per side. Rest instead if sore or tired.')}</p>}
       {day.lightSession && recovery.map(name => <details className="exercise-info" key={name}>
         <summary>{t(name)}</summary><ExerciseGuide name={name} />
       </details>)}
