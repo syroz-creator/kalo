@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { challengeKey, loadChallenge, saveChallenge } from '../src/services/challenge';
-import { changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge, strengthHistory, updateDay, workoutHistory, type ChallengeDay } from '../src/utils/challenge';
+import { restSeconds, progression, suggestedTarget, isPlank, upgradeSchedule, hasTrainingLog, changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge, strengthHistory, updateDay, workoutHistory, type ChallengeDay } from '../src/utils/challenge';
 import { addDaysToKey, parseDateKey } from '../src/utils/date';
 import { translate } from '../src/i18n/core';
 
@@ -18,7 +18,7 @@ test('calendar spans 100 local dates including leap day and tracks today through
   days.forEach((day, i) => {
     assert.equal(day.date, addDaysToKey(start, i));
     assert.equal(currentIndex(first, day.date), i);
-    assert.equal(day.lifts.length > 0, [0, 1, 3, 4].includes(i % 7));
+    assert.equal(day.lifts.length > 0, [0, 3, 4, 5].includes(i % 7));
     for (const lift of day.lifts) {
       assert.ok(lift.reps > 0 && lift.sets > 0);
       for (const lang of ['ar', 'he'] as const) assert.notEqual(translate(lift.name, lang), lift.name);
@@ -97,7 +97,7 @@ test('resuming a partially logged session keeps its original date in history and
   const resumed = resumeChallenge(paused, later);
   assert.equal(resumed.days[0].date, later);
   assert.equal(workoutHistory(resumed.days)[0].date, start);
-  assert.equal(strengthHistory(resumed.days, 'kg').get('Dumbbell floor press')?.[0].date, start);
+  assert.equal(strengthHistory(resumed.days, 'kg').get('Bent-over dumbbell rows')?.[0].date, start);
   const cleared = updateDay(resumed, later, 0, { ...resumed.days[0], lifts: first.days[0].lifts });
   assert.equal(cleared.days[0].workoutDate, undefined);
 });
@@ -116,7 +116,7 @@ test('history includes only checked lifts and compares entries in the selected u
   assert.equal(displayWeight(history[1].lifts[0], 'lb'), 8.8);
   const series = strengthHistory(entries, 'kg');
   assert.equal(series.size, 1);
-  assert.deepEqual(series.get('Dumbbell floor press')?.map(point => point.amount), [4, 5]);
+  assert.deepEqual(series.get('Bent-over dumbbell rows')?.map(point => point.amount), [4, 5]);
 });
 
 test('progress round trips independently of Kalo records and rejects stale or damaged saves', t => {
@@ -150,12 +150,19 @@ test('the split follows local weekdays regardless of start date, and custom logg
   const { sessionName, upgradeSchedule } = await import('../src/utils/challenge');
   const challenge = startChallenge('2026-12-30');
   assert.deepEqual(challenge.days.slice(0, 7).map(sessionName),
-    ['Recovery', 'Legs & Core', 'Shoulders & Traps', 'Rest', 'Rest', 'Chest & Triceps', 'Back & Biceps']);
+    ['Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps', 'Rest', 'Back & Biceps', 'Technique & mobility']);
   for (const day of challenge.days) {
     assert.deepEqual(day.lifts, first.plan[parseDateKey(day.date).getDay()]);
-    assert.ok(day.lifts.every(lift => lift.range && lift.sets === 2));
+    assert.equal(hasTrainingLog(day), false);
+    for (const lift of day.lifts) {
+      if (isPlank(lift)) assert.deepEqual([lift.sets, lift.reps, restSeconds(lift)], [3,30,45]);
+      else {
+        assert.ok(lift.range ? lift.sets === 2 && lift.reps === 10 : lift.sets === 1 && lift.reps === 8);
+        assert.ok([60,90].includes(restSeconds(lift)));
+      }
+    }
   }
-  const day = finish(challenge.days[5]);
+  const day = finish(challenge.days[2]);
   day.lifts[0] = { ...day.lifts[0], done: false, skipped: true };
   day.lifts[1].substitute = 'Wall press';
   assert.equal(isComplete(day), true);
@@ -171,7 +178,7 @@ test('the split follows local weekdays regardless of start date, and custom logg
   const upgraded = upgradeSchedule(legacy, legacy.days[1].date);
   assert.deepEqual(upgraded.days[0], legacy.days[0]);
   assert.equal(upgraded.days[1].water, true);
-  assert.equal(upgraded.days[1].lifts.length, 4);
+  assert.equal(upgraded.days[1].lightSession, true);
   assert.deepEqual(upgraded.days[5].lifts, plan[6]);
   assert.deepEqual(upgraded.days[7].lifts, first.days[0].lifts);
   assert.equal(upgradeSchedule(upgraded, start), upgraded);
@@ -196,4 +203,68 @@ test('milestone journal stores notes and photos independently and deletes photos
     await deleteEntry(a.id);
     assert.deepEqual(await journalEntries(), []);
   } finally { Reflect.deleteProperty(globalThis, 'indexedDB'); }
+});
+
+test('only untouched legacy planks migrate, leaving past, partial and customized holds alone', () => {
+  const plan = first.plan.map(day => day.map(l => isPlank(l) ? { ...l, sets: 2, reps: 10, range: true } : l));
+  const saved = startChallenge(start, plan);
+  const today = saved.days[10].date;
+  const upgraded = upgradeSchedule(saved, today);
+  assert.equal(upgraded.days[3].lifts[3].reps, 10);
+  assert.equal(upgraded.days[10].lifts[3].reps, 30);
+  assert.equal(upgraded.plan[4][3].sets, 3);
+  assert.equal(upgradeSchedule(upgraded, today), upgraded);
+  saved.days[10] = finish(saved.days[10]);
+  assert.equal(upgradeSchedule(saved, today).days[10].lifts[3].reps, 10);
+  plan[4][3] = { ...plan[4][3], range: false, reps: 15 };
+  assert.equal(upgradeSchedule(startChallenge(start,plan), today).plan[4][3].reps, 15);
+});
+
+test('difficulty proposals require approval and change only future matching unlogged slots', () => {
+  const challenge = startChallenge(start);
+  const day = finish(challenge.days[3]);
+  day.lifts[3].feedback = 'Too Easy';
+  challenge.days[3] = day;
+  const shortened = { ...day, lifts: day.lifts.map((l,i) => i === 3 ? { ...l, reps: 20, edited: true } : l) };
+  assert.equal(progression(updateDay(challenge, day.date, 3, shortened), day.date, 3, 3)?.target, 25);
+  const suggestion = progression(challenge, day.date, 3, 3)!;
+  assert.equal(suggestion.target, 35);
+  assert.equal(challenge.days[10].lifts[3].reps, 30);
+  assert.equal(challenge.plan[4][3].reps, 30);
+  const accepted = suggestion.apply();
+  assert.equal(accepted.days[3], day);
+  assert.equal(accepted.days[10].lifts[3].reps, 35);
+  assert.equal(accepted.days[10].lifts[3].done, undefined);
+  assert.equal(accepted.days[10].lifts[0], challenge.days[10].lifts[0]);
+  assert.equal(accepted.plan[4][3].reps, 35);
+  assert.equal(progression(accepted, day.date, 3, 3), undefined);
+  assert.equal(progression(challenge, challenge.days[4].date, 3, 3), undefined);
+  assert.equal(progression({ ...challenge, pausedOn: day.date }, day.date, 3, 3), undefined);
+  assert.equal(suggestedTarget({ ...day.lifts[3], feedback: 'Too Hard' }), 25);
+  assert.equal(suggestedTarget({ ...day.lifts[0], feedback: 'Just Right' }), 10);
+  assert.equal(suggestedTarget({ ...day.lifts[0], feedback: 'Too Easy' }), 11);
+  assert.equal(suggestedTarget({ ...day.lifts[0], feedback: 'Too Easy', reps: 12 }), undefined);
+  assert.equal(suggestedTarget({ ...day.lifts[3], substitute: 'Stretch' }), undefined);
+  assert.equal(suggestedTarget({ ...day.lifts[3], skipped: true }), undefined);
+});
+
+test('v2 migration preserves recorded sessions, custom settings, habits and the 100-day calendar', async () => {
+  const { sessionName } = await import('../src/utils/challenge');
+  const oldPlan = [0,5,1,3,4,6,0].map(w => first.plan[w].map(l => ({ ...l, sets: 2, reps: 10, range: true })));
+  oldPlan[2][0] = { ...oldPlan[2][0], reps: 9, range: false };
+  const saved = startChallenge(start, oldPlan);
+  saved.schedule = 2;
+  saved.days.forEach(d => delete d.lightSession);
+  saved.days[0] = finish(saved.days[0]);
+  saved.days[1].water = true;
+  const next = upgradeSchedule(saved,start);
+  assert.equal(next.days.length, 100);
+  assert.equal(next.days[0],saved.days[0]);
+  assert.equal(sessionName(next.days[0]),'Chest & Triceps');
+  assert.equal(next.days[1].water,true);
+  assert.equal(next.days[7].lifts[0].reps,9);
+  assert.equal(next.days[3].lifts[3].reps,30);
+  assert.deepEqual(next.days.slice(7,14).map(sessionName),['Back & Biceps','Technique & mobility','Rest','Legs & Core','Chest & Triceps','Shoulders & Traps','Rest']);
+  assert.deepEqual(workoutHistory(next.days),workoutHistory(saved.days));
+  assert.equal(upgradeSchedule(next,start),next);
 });

@@ -8,19 +8,22 @@ export function isPlank(lift: Exercise & { substitute?: string }) {
 }
 
 export type Exercise = { name: string; sets: number; reps: number; custom?: boolean; range?: boolean };
-export type Lift = Exercise & { done?: boolean; skipped?: boolean; substitute?: string; weight?: { amount: number; unit: Unit } };
+export const difficulties = ['Too Easy', 'Just Right', 'Too Hard'] as const;
+export type Difficulty = typeof difficulties[number];
+export type Lift = Exercise & { feedback?: Difficulty; edited?: boolean; done?: boolean; skipped?: boolean; substitute?: string; weight?: { amount: number; unit: Unit } };
 export const habits = ['meals', 'water', 'sleep'] as const;
 export type ChallengeDay = {
   date: string;
   workoutDate?: string;
   lifts: Lift[];
   recovered?: boolean;
+  lightSession?: boolean;
   meals?: boolean;
   water?: boolean;
   sleep?: boolean;
 };
 export type Challenge = {
-  schedule?: 2;
+  schedule?: 2 | 3;
   plan: Exercise[][]; // Indexed by local weekday, Sunday first. An empty list means recovery.
   days: ChallengeDay[];
   pausedOn?: string;
@@ -30,29 +33,82 @@ function session(...names: string[]): Exercise[] {
   return names.map(name => ({ name, sets: 2, reps: 10 }));
 }
 
-export const split = ['Rest', 'Chest & Triceps', 'Back & Biceps', 'Recovery', 'Legs & Core', 'Shoulders & Traps', 'Rest'];
+export const split = ['Rest', 'Back & Biceps', 'Technique & mobility', 'Rest', 'Legs & Core', 'Chest & Triceps', 'Shoulders & Traps'];
 export const recovery = ['Gentle stretching', 'Walking'];
-export const weeklyPlan = [
+export const weeklyPlan: Exercise[][] = [
   [],
-  session('Dumbbell floor press', 'Push-ups', 'Overhead triceps extensions'),
   session('Bent-over dumbbell rows', 'Single-arm dumbbell rows', 'Bicep curls', 'Hammer curls'),
   [],
-  session('Goblet squats', 'Romanian deadlifts', 'Calf raises', 'Planks'),
-  session('Dumbbell shoulder press', 'Lateral raises', 'Dumbbell shrugs', 'Reverse flys'),
   [],
-].map(day => day.map(lift => ({ ...lift, range: true })));
+  session('Goblet squats', 'Romanian deadlifts', 'Calf raises', 'Planks'),
+  session('Dumbbell floor press', 'Push-ups', 'Overhead triceps extensions'),
+  session('Dumbbell shoulder press', 'Lateral raises', 'Dumbbell shrugs', 'Reverse flys'),
+].map((day, weekday) => day.map(lift => {
+  if (isPlank(lift)) return { ...lift, sets: 3, reps: 30, range: false };
+  // Keep Saturday low volume after Friday's pressing. One set for duplicate patterns.
+  const light = weekday === 6 || ['Hammer curls', 'Single-arm dumbbell rows', 'Push-ups'].includes(lift.name);
+  return light ? { ...lift, sets: 1, reps: 8, range: false } : { ...lift, range: true };
+}));
+
+const compound = new Set(['Dumbbell floor press', 'Push-ups', 'Bent-over dumbbell rows',
+  'Single-arm dumbbell rows', 'Goblet squats', 'Romanian deadlifts', 'Dumbbell shoulder press']);
+
+export function restSeconds(lift: Lift) {
+  if (isPlank(lift)) return 45;
+  return lift.custom || lift.substitute || compound.has(lift.name) ? 90 : 60;
+}
+
+function oldPlank(lift: Lift) {
+  return isPlank(lift) && lift.range && lift.sets === 2 && lift.reps === 10 && !lift.edited;
+}
+
+function upgradePlanks(saved: Challenge, today: string): Challenge {
+  if (!saved.plan.some(rows => rows.some(oldPlank))) return saved;
+  const upgrade = <T extends Lift>(lift: T) => oldPlank(lift)
+    ? { ...lift, sets: 3, reps: 30, range: false } : lift;
+  const plan = saved.plan.map(rows => rows.map(upgrade));
+  const days = saved.days.map(day => day.date < (saved.pausedOn ?? today) || hasTrainingLog(day)
+    ? day : { ...day, lifts: day.lifts.map(upgrade) });
+  return { ...saved, plan, days };
+}
 
 export function sessionName(day: ChallengeDay) {
-  const weekday = parseDateKey(day.date).getDay();
-  if (!day.lifts.length) return weekday === 3 ? 'Recovery' : 'Rest';
-  const expected = weeklyPlan[weekday];
-  return expected.length === day.lifts.length && expected.every((item, i) => item.name === day.lifts[i].name)
-    ? split[weekday] : 'Dumbbells';
+  if (!day.lifts.length) return day.lightSession ? 'Technique & mobility' : 'Rest';
+  // Match the actual session so historical workouts retain their original titles.
+  const index = weeklyPlan.findIndex(rows => rows.length === day.lifts.length
+    && rows.every((item, i) => item.name === day.lifts[i].name));
+  return index < 0 ? 'Dumbbells' : split[index];
+}
+
+// Former Sunday-first slots. Move edited sets and reps with their exercise,
+// leave custom days in place and never rewrite a recorded session.
+function migrateSplit(saved: Challenge, today: string): Challenge {
+  const previous = [0, 5, 1, 3, 4, 6, 0];
+  const source = [0, 2, 3, 3, 4, 1, 5];
+  const standard = saved.plan.map((rows, i) => {
+    const expected = weeklyPlan[previous[i]];
+    return rows.length === expected.length && rows.every((row,j) => !row.custom && row.name === expected[j].name);
+  });
+  const plan = saved.plan.map((rows, i) => {
+    if (!standard[i]) return rows;
+    return weeklyPlan[i].map(item => {
+      const prior = saved.plan[source[i]].find(row => !row.custom && row.name === item.name);
+      if (!prior || oldPlank(prior) || (prior.range && prior.sets === 2 && prior.reps === 10)) return item;
+      return prior;
+    });
+  });
+  const days = saved.days.map(day => {
+    const weekday = parseDateKey(day.date).getDay();
+    if (day.date < (saved.pausedOn ?? today) || hasTrainingLog(day) || !standard[weekday]) return day;
+    return { ...day, ...scheduledDay(day.date, plan) };
+  });
+  return { ...saved, schedule: 3, plan, days };
 }
 
 // The original schedule rotated with the start date. Only replace matching defaults.
 export function upgradeSchedule(saved: Challenge, today: string): Challenge {
-  if (saved.schedule === 2) return saved;
+  if (saved.schedule === 3) return upgradePlanks(saved, today);
+  if (saved.schedule === 2) return migrateSplit(saved, today);
   const legacy = [
     session('Goblet squat', 'Dumbbell floor press', 'Bent-over row', 'Dead bug'), [],
     session('Dumbbell Romanian deadlift', 'Seated shoulder press', 'Hammer curl', 'Calf raise'), [],
@@ -69,15 +125,16 @@ export function upgradeSchedule(saved: Challenge, today: string): Challenge {
     const original = legacy[(i - first + 7) % 7];
     return JSON.stringify(rows) === JSON.stringify(original) ? weeklyPlan[i] : rows;
   });
-  return { ...changePlan(saved, saved.pausedOn ?? today, plan), schedule: 2 };
+  return { ...changePlan(saved, saved.pausedOn ?? today, plan), schedule: 3 };
 }
 
 function scheduledDay(date: string, plan: Exercise[][]): ChallengeDay {
-  return { date, lifts: plan[parseDateKey(date).getDay()] };
+  const weekday = parseDateKey(date).getDay();
+  return { date, lifts: plan[weekday], lightSession: weekday === 2 && !plan[weekday].length };
 }
 
 export function startChallenge(today: string, plan: Exercise[][] = weeklyPlan): Challenge {
-  return { schedule: 2, plan, days: Array.from({ length: 100 }, (_, i) => scheduledDay(addDaysToKey(today, i), plan)) };
+  return { schedule: 3, plan, days: Array.from({ length: 100 }, (_, i) => scheduledDay(addDaysToKey(today, i), plan)) };
 }
 
 export function currentIndex(challenge: Challenge, today: string) {
@@ -90,7 +147,7 @@ export function isComplete(day: ChallengeDay) {
 }
 
 export function hasTrainingLog(day: ChallengeDay) {
-  return day.recovered || day.lifts.some(lift => lift.done || lift.weight || lift.skipped || lift.substitute || ((lift.range || isPlank(lift)) && lift.reps !== 10));
+  return day.recovered || day.lifts.some(lift => lift.done || lift.weight || lift.skipped || lift.substitute || lift.edited || (lift.range && lift.reps !== 10));
 }
 
 export function updateDay(challenge: Challenge, today: string, index: number, day: ChallengeDay): Challenge {
@@ -156,4 +213,41 @@ export function strengthHistory(days: ChallengeDay[], unit: Unit) {
     }
   }
   return series;
+}
+
+
+// Only propose a single small change. Never increase load, sets or frequency.
+export function suggestedTarget(lift: Lift) {
+  if (!lift.done || lift.skipped || lift.substitute || !lift.feedback) return;
+  const timed = isPlank(lift);
+  if (lift.feedback === 'Just Right') return lift.reps;
+  if (lift.feedback === 'Too Hard') return Math.max(1, lift.reps - (timed ? 5 : 1));
+  const next = lift.reps + (timed ? 5 : 1);
+  return next <= (timed ? 45 : 12) ? next : undefined;
+}
+
+// An approval changes only the matching weekly slot and future untouched sessions.
+export function progression(challenge: Challenge, today: string, index: number, slot: number) {
+  const day = challenge.days[index];
+  if (challenge.pausedOn || !day || day.date !== today || day.workoutDate) return;
+  const lift = day.lifts[slot];
+  if (!lift) return;
+  const target = suggestedTarget(lift);
+  const weekday = parseDateKey(today).getDay();
+  const planned = challenge.plan[weekday][slot];
+  if (!target || !planned || planned.name !== lift.name || !!planned.custom !== !!lift.custom
+    || (planned.reps === target && !planned.range)
+    || (lift.feedback === 'Too Hard' && target > planned.reps)) return;
+  const future = (d: ChallengeDay) => d.date > today && parseDateKey(d.date).getDay() === weekday
+    && !hasTrainingLog(d) && d.lifts[slot]?.name === planned.name;
+  if (!challenge.days.some(future)) return;
+  const apply = (): Challenge => {
+    const updated = { ...planned, reps: target, range: false };
+    const plan = challenge.plan.map((rows, w) => w !== weekday ? rows :
+      rows.map((row, i) => i === slot ? updated : row));
+    const days = challenge.days.map(d => !future(d) ? d : { ...d,
+      lifts: d.lifts.map((row, i) => i === slot ? { ...row, reps: target, range: false } : row) });
+    return { ...challenge, plan, days };
+  }
+  return { target, apply };
 }

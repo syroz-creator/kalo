@@ -1,5 +1,5 @@
 import type { Challenge, ChallengeDay, Lift } from '../utils/challenge';
-import { habits } from '../utils/challenge';
+import { difficulties, habits } from '../utils/challenge';
 import { formatDateKey, parseDateKey } from '../utils/date';
 
 export const challengeKey = 'kalo_100_day_challenge_v1';
@@ -11,6 +11,8 @@ function validDate(date: string) {
 function validLifts(lifts: Lift[]) {
   return Array.isArray(lifts) && lifts.every(lift => lift && typeof lift.name === 'string' && lift.name.trim()
     && Number.isInteger(lift.sets) && lift.sets > 0 && Number.isInteger(lift.reps) && lift.reps > 0
+    && (lift.feedback === undefined || difficulties.includes(lift.feedback))
+    && (lift.edited === undefined || typeof lift.edited === 'boolean')
     && (lift.skipped === undefined || typeof lift.skipped === 'boolean')
     && (lift.substitute === undefined || typeof lift.substitute === 'string')
     && (lift.done === undefined || typeof lift.done === 'boolean')
@@ -21,7 +23,7 @@ function validLifts(lifts: Lift[]) {
 function validDay(day: ChallengeDay, i: number, days: ChallengeDay[]) {
   return day && validDate(day.date) && (!i || day.date > days[i - 1].date) && validLifts(day.lifts)
     && (day.workoutDate === undefined || (validDate(day.workoutDate) && day.workoutDate <= day.date))
-    && (['recovered', ...habits] as const).every(key => day[key] === undefined || typeof day[key] === 'boolean');
+    && (['recovered', 'lightSession', ...habits] as const).every(key => day[key] === undefined || typeof day[key] === 'boolean');
 }
 
 export function loadChallenge(): Challenge | null {

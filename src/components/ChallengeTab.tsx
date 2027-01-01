@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Droplets, Dumbbell, Ellipsis, Leaf, Moon, Pause, Pencil, Play, RotateCcw, Trophy, Utensils, X } from 'lucide-react';
 import { getLocale, t } from '../i18n';
 import { challengeKey, loadChallenge, saveChallenge } from '../services/challenge';
-import { isPlank, changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
+import { difficulties, progression, restSeconds, isPlank, changePlan, currentIndex, displayWeight, habits, isComplete, resumeChallenge, startChallenge,
   strengthHistory, updateDay, workoutHistory, upgradeSchedule, sessionName, recovery, type Challenge, type ChallengeDay, type Unit } from '../utils/challenge';
 import { parseDateKey } from '../utils/date';
 import { useDialogFocus } from '../utils/useDialogFocus';
@@ -23,9 +23,9 @@ function readSaved() {
   try { return loadChallenge(); } catch { return undefined; }
 }
 
-type DayProps = { day: ChallengeDay; disabled: boolean; unit: Unit; onChange: (day: ChallengeDay) => void };
+type DayProps = { proposal: (i: number) => ReturnType<typeof progression>; approve: (c: Challenge) => void; day: ChallengeDay; disabled: boolean; unit: Unit; onChange: (day: ChallengeDay) => void };
 
-function HoldTimer({ seconds }: { seconds: number }) {
+function SetTimer({ seconds, rest = false }: { seconds: number; rest?: boolean }) {
   const [left, setLeft] = useState(seconds);
   const [end, setEnd] = useState<number | null>(null);
   useEffect(() => {
@@ -43,14 +43,14 @@ function HoldTimer({ seconds }: { seconds: number }) {
       if (end !== null) { setEnd(null); return; }
       setLeft(left || seconds);
       setEnd(Date.now() + (left || seconds) * 1000);
-    }}>{end !== null ? t('Pause hold') : left && left < seconds ? t('Resume hold') : t('Start hold')}</button>
+    }}>{end !== null ? t(rest ? 'Pause rest' : 'Pause hold') : left && left < seconds ? t(rest ? 'Resume rest' : 'Resume hold') : t(rest ? 'Start rest' : 'Start hold')}</button>
     <button type="button" className="challenge-link" onClick={() => {
       setEnd(null); setLeft(seconds);
     }}>{t('Reset timer')}</button>
   </div>;
 }
 
-function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
+function DayChecklist({ day, disabled, unit, onChange, proposal, approve }: DayProps) {
   const training = !!day.lifts.length;
   function patchLift(index: number, patch: Partial<ChallengeDay['lifts'][number]>) {
     onChange({ ...day, lifts: day.lifts.map((lift, i) => index === i ? { ...lift, ...patch } : lift) });
@@ -61,45 +61,74 @@ function DayChecklist({ day, disabled, unit, onChange }: DayProps) {
       <h3>{training ? <Dumbbell size={18} /> : <Leaf size={18} />}{t(sessionName(day))}</h3>
       {training && <small>{t('Weight ({unit}), optional', { unit: t(unit) })}</small>}
     </div>
+    {training && <p className="challenge-note">{t('Warm up with 5 minutes of easy walking, arm circles and unweighted practice. Use the two 6 kg dumbbells only when comfortable, or go lighter or use bodyweight.')}
+      {' '}{t('Stop if you feel pain or exhaustion.')}
+      {sessionName(day) === 'Shoulders & Traps' && <> {t('After chest day, keep shoulders light. Skip pressing or rest today if your shoulders are tired.')}</>}
+    </p>}
     {training ? <>
-      {day.lifts.map((lift, i) => <div key={i}>
-        <div className="challenge-row">
-          <label>
-            <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked, skipped: false })} />
-            <span><bdi>{lift.substitute || exerciseTitle(lift)}</bdi><small>{lift.skipped ? t('Skipped') : isPlank(lift) ? t('{sets} sets × {seconds} sec', { sets: lift.sets, seconds: lift.reps }) : t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.range ? '8–12' : lift.reps })}</small></span>
-          </label>
-          <input disabled={lift.skipped} type="number" inputMode="decimal" min="0" step="any" placeholder="—"
-            aria-label={t('{name} weight ({unit})', { name: lift.substitute || exerciseTitle(lift), unit: t(unit) })}
-            defaultValue={displayWeight(lift, unit) ?? ''} onChange={event => {
-              const amount = event.target.valueAsNumber;
-              patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
-            }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
-        </div>
-        {isPlank(lift) && !disabled && !lift.skipped && <HoldTimer key={lift.reps} seconds={lift.reps} />}
-        <details className="exercise-info">
-          <summary>{t('Guide & options')}</summary>
-          {!lift.custom && <ExerciseGuide name={lift.name} />}
-          <label className="app-field">{t('Substitute for {name}', { name: exerciseTitle(lift) })}
-            <input type="text" maxLength={80} dir="auto" disabled={lift.done || lift.skipped}
-              value={lift.substitute ?? ''} onChange={event => patchLift(i, { substitute: event.target.value.trimStart() })} />
-          </label>
-          {(lift.range || isPlank(lift)) && <label className="app-field">{isPlank(lift) ? t('Seconds per hold') : t('Reps per set')}
-            <input type="number" min="1" max="999" inputMode="numeric" defaultValue={lift.reps}
-              onChange={event => { if (event.target.value && event.target.validity.valid) patchLift(i, { reps: event.target.valueAsNumber }); }}
-              onBlur={event => { event.target.value = String(lift.reps); }} />
-          </label>}
-          <button type="button" className="challenge-link" aria-pressed={!!lift.skipped} disabled={lift.done}
-            onClick={() => patchLift(i, { skipped: !lift.skipped })}>{lift.skipped ? t('Undo skip') : t('Skip exercise')}</button>
-        </details>
-      </div>)}
-      <p className="challenge-note">{t('Warm up first. Use light weights and practice your form with a qualified coach.')} {t('Use two 6 kg dumbbells only if comfortable. Lighter weights or bodyweight are fine. Move slowly and rest 60–90 seconds between sets. Stop and skip or swap any painful movement.')}</p>
+      {day.lifts.map((lift, i) => {
+        const suggestion = proposal(i);
+        const timed = isPlank(lift);
+        return <div key={i}>
+          <div className="challenge-row">
+            <label>
+              <input type="checkbox" checked={!!lift.done} onChange={event => patchLift(i, { done: event.target.checked, skipped: false, feedback: undefined })} />
+              <span><bdi>{lift.substitute || exerciseTitle(lift)}</bdi><small>{lift.skipped ? t('Skipped') : isPlank(lift) ? t('{sets} sets × {seconds} sec', { sets: lift.sets, seconds: lift.reps }) : t('{sets} sets × {reps} reps', { sets: lift.sets, reps: lift.range ? '8–12' : lift.reps })}</small>
+                {!lift.skipped && lift.sets > 1 && <small>{t('Rest {seconds} sec between sets', { seconds: restSeconds(lift) })}</small>}
+              </span>
+            </label>
+            <input disabled={lift.skipped} type="number" inputMode="decimal" min="0" step="any" placeholder="—"
+              aria-label={t('{name} weight ({unit})', { name: lift.substitute || exerciseTitle(lift), unit: t(unit) })}
+              defaultValue={displayWeight(lift, unit) ?? ''} onChange={event => {
+                const amount = event.target.valueAsNumber;
+                patchLift(i, { weight: amount > 0 && Number.isFinite(amount) ? { amount, unit } : undefined });
+              }} onBlur={event => { if (!(event.target.valueAsNumber > 0)) event.target.value = ''; }} />
+          </div>
+          {isPlank(lift) && !disabled && !lift.skipped && <SetTimer key={lift.reps} seconds={lift.reps} />}
+          {lift.done && <fieldset className="meal-segments">
+            <legend>{t('How did it feel?')}</legend>
+            <div>{difficulties.map(value => <button type="button" key={value}
+              className={lift.feedback === value ? 'is-selected' : ''} aria-pressed={lift.feedback === value}
+              onClick={() => patchLift(i, { feedback: value })}>{t(value)}</button>)}</div>
+            {lift.feedback === 'Too Hard' && <p className="challenge-note">{t('Rest and use an easier variation next time. Stop for pain or exhaustion.')}</p>}
+            {lift.feedback === 'Just Right' && <p className="challenge-note">{t('Keep this pace while it feels comfortable.')}</p>}
+            {lift.feedback === 'Too Easy' && <p className="challenge-note">{t('Only progress when rested, pain-free and in control.')}</p>}
+            {suggestion && <button type="button" className="challenge-link" onClick={() => approve(suggestion.apply())}>
+              {t(timed ? 'Use {target} sec per hold in future sessions' : 'Use {target} reps per set in future sessions', { target: suggestion.target })}
+            </button>}
+          </fieldset>}
+          <details className="exercise-info">
+            <summary>{t('Guide & options')}</summary>
+            {!lift.custom && <ExerciseGuide name={lift.name} />}
+            <label className="app-field">{t('Substitute for {name}', { name: exerciseTitle(lift) })}
+              <input type="text" maxLength={80} dir="auto" disabled={lift.done || lift.skipped}
+                value={lift.substitute ?? ''} onChange={event => patchLift(i, { substitute: event.target.value.trimStart() })} />
+            </label>
+            <label className="app-field">{t('Sets')}
+              <input type="number" min="1" max="99" inputMode="numeric" defaultValue={lift.sets}
+                onChange={event => { if (event.target.value && event.target.validity.valid) patchLift(i, { sets: event.target.valueAsNumber, edited: true }); }}
+                onBlur={event => { event.target.value = String(lift.sets); }} />
+            </label>
+            <label className="app-field">{timed ? t('Seconds per hold') : t('Reps per set')}
+              <input type="number" min="1" max="999" inputMode="numeric" defaultValue={lift.reps}
+                onChange={event => { if (event.target.value && event.target.validity.valid) patchLift(i, { reps: event.target.valueAsNumber, edited: true, range: false }); }}
+                onBlur={event => { event.target.value = String(lift.reps); }} />
+            </label>
+            {lift.sets > 1 && !disabled && !lift.skipped && <SetTimer rest key={restSeconds(lift)} seconds={restSeconds(lift)} />}
+            <button type="button" className="challenge-link" aria-pressed={!!lift.skipped} disabled={lift.done}
+              onClick={() => patchLift(i, { skipped: !lift.skipped })}>{lift.skipped ? t('Undo skip') : t('Skip exercise')}</button>
+          </details>
+        </div>;
+      })}
+      <p className="challenge-note">{t('Rest 90 seconds between exercises, or longer until ready. Practice with a qualified coach.')}</p>
     </> : <>
-      {sessionName(day) === 'Recovery' && recovery.map(name => <details className="exercise-info" key={name}>
+      {day.lightSession && <p className="challenge-note">{t('Walk easily for 5 minutes. Without weights, practice 5 slow squats and 5 hip hinges. Rest 60 seconds between movements. Finish with 5 shoulder circles each way and a gentle 15-second stretch per side. Rest instead if sore or tired.')}</p>}
+      {day.lightSession && recovery.map(name => <details className="exercise-info" key={name}>
         <summary>{t(name)}</summary><ExerciseGuide name={name} />
       </details>)}
       <div className="challenge-row"><label>
       <input type="checkbox" checked={!!day.recovered} onChange={event => onChange({ ...day, recovered: event.target.checked })} />
-      <span>{t('Took time to recover')}{sessionName(day) === 'Recovery' && <small>{t('Rest or enjoy a gentle walk or stretch.')}</small>}</span>
+      <span>{day.lightSession ? t('Finished light practice or rested') : t('Took time to recover')}</span>
     </label></div></>}
     <h3>{t('Daily habits')}</h3>
     {habits.map(key => {
@@ -144,6 +173,7 @@ function History({ days, unit, select }: { days: ChallengeDay[]; unit: Unit; sel
       <Dumbbell size={20} /><span className="workout-row__copy">
         <strong>{t('Day {day}', { day: entry.index + 1 })} · {shortDate(entry.date)}</strong>
         {entry.lifts.map((lift, i) => <small key={i}><bdi>{exerciseTitle(lift)}</bdi> · {lift.sets} × {isPlank(lift) ? t('{seconds} sec', { seconds: lift.reps }) : lift.reps}
+          {lift.feedback && <> · {t(lift.feedback)}</>}
           {lift.weight && <> · {displayWeight(lift, unit)} {t(unit)}</>}</small>)}
       </span><ChevronRight size={17} />
     </button>)}
@@ -296,7 +326,7 @@ export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
               <Pencil size={14} />{t('Weekly plan')}</button>}
           </div>
           {pausedOn ? <p className="challenge-note">{t('Challenge paused')}</p> : day.date > today && <p className="challenge-note">{t('Upcoming')}</p>}
-          <DayChecklist key={`${index}-${day.date}-${unit}-${revision}`} day={day} unit={unit} disabled={!saved || !!pausedOn || day.date > today}
+          <DayChecklist proposal={slot => progression(challenge, today, index, slot)} approve={commit} key={`${index}-${day.date}-${unit}-${revision}`} day={day} unit={unit} disabled={!saved || !!pausedOn || day.date > today}
             onChange={changed => commit(updateDay(challenge, today, index, changed))} />
           {saved && !pausedOn && day.date <= today && <ChallengeJournal key={index} day={index + 1} />}
         </>}
@@ -305,6 +335,6 @@ export function ChallengeTab({ today, unit }: { today: string; unit: Unit }) {
     {dialog === 'options' && <Controls paused={!!pausedOn} finished={(!pausedOn && days[99].date < today) || completed === 100}
       onClose={() => setDialog(null)} onToggle={togglePause} restart={begin} failed={failed} />}
     {dialog === 'plan' && <ChallengePlan plan={plan} weekday={parseDateKey(day.date).getDay()} failed={failed}
-      onClose={() => setDialog(null)} onSave={next => commit(changePlan(challenge, today, next))} />}
+      onClose={() => setDialog(null)} onSave={next => { if (commit(changePlan(challenge, today, next))) setRevision(n => n + 1); }} />}
   </>;
 }
